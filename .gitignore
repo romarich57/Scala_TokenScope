@@ -1,0 +1,20 @@
+# Scala / sbt
+target/
+.bsp/
+.bloop/
+.metals/
+metals.sbt
+project/project/
+
+# Node / frontend
+node_modules/
+dist/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local configuration and secrets (see .env.example)
+.env
+*.log
