@@ -1,0 +1,38 @@
+package tokenscope.infrastructure.config
+
+import zio.test.*
+
+object AppConfigSpec extends ZIOSpecDefault:
+
+  private def env(pairs: (String, String)*): String => Option[String] = pairs.toMap.get
+
+  def spec = suite("AppConfig.fromEnv")(
+    test("uses defaults when nothing is set") {
+      assertTrue(AppConfig.fromEnv(env()) == Right(AppConfig(8080, StorageMode.Postgres)))
+    },
+    test("treats blank values as unset") {
+      assertTrue(
+        AppConfig.fromEnv(env("SERVER_PORT" -> "  ", "STORAGE" -> "")) ==
+          Right(AppConfig(8080, StorageMode.Postgres))
+      )
+    },
+    test("reads port and storage, storage being case-insensitive") {
+      assertTrue(
+        AppConfig.fromEnv(env("SERVER_PORT" -> "9090", "STORAGE" -> "MEMORY")) ==
+          Right(AppConfig(9090, StorageMode.Memory))
+      )
+    },
+    test("rejects a non-numeric port") {
+      assertTrue(AppConfig.fromEnv(env("SERVER_PORT" -> "abc")).isLeft)
+    },
+    test("rejects an out-of-range port") {
+      assertTrue(
+        AppConfig.fromEnv(env("SERVER_PORT" -> "0")).isLeft,
+        AppConfig.fromEnv(env("SERVER_PORT" -> "65536")).isLeft
+      )
+    },
+    test("reports every invalid value at once") {
+      val result = AppConfig.fromEnv(env("SERVER_PORT" -> "abc", "STORAGE" -> "redis"))
+      assertTrue(result.left.map(_.size) == Left(2))
+    }
+  )

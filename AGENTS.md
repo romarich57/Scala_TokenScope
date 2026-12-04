@@ -6,10 +6,16 @@ Instructions permanentes pour les agents de développement travaillant sur ce re
 
 ### 1.1 État actuel du repository (au 4 décembre 2026)
 
-Le code n'est pas encore initialisé. Le repository contient uniquement :
+Le backend sbt est initialisé ; le domaine métier, la persistance et le frontend ne sont pas encore écrits.
 
 | Fichier | Rôle |
 |---|---|
+| `backend/build.sbt` | Build sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27, ZIO HTTP 3.12.0 ; projets `root` et `it` |
+| `backend/src/main/scala/tokenscope/Main.scala` | Point d'entrée, assemble les `ZLayer` |
+| `backend/src/main/scala/tokenscope/infrastructure/config/AppConfig.scala` | Lecture validée de `SERVER_PORT` et `STORAGE` |
+| `backend/src/main/scala/tokenscope/api/` | `GET /health` (API `Endpoint`) et Swagger UI sur `/docs` |
+| `backend/.scalafmt.conf` | Formatage scalafmt 3.11.5, dialecte Scala 3 |
+| `.gitignore` | Exclusions des builds, dépendances, IDE et `.env` |
 | `PRD.md` | Spécification produit et technique de référence (version 1.1.0) |
 | `AGENTS.md` | Ce document |
 | `CLAUDE.md` | Point d'entrée Claude Code, qui importe `AGENTS.md` |
@@ -20,7 +26,7 @@ Branches existantes : `main` et `dev`, créée le 4 décembre 2026 (voir §8.1).
 
 ### 1.2 Arborescence cible
 
-Structure définie par le PRD (§16). Elle n'existe pas encore : la créer au fur et à mesure, sans créer de dossiers vides uniquement pour respecter ce schéma.
+Structure définie par le PRD (§16). Seuls `backend/`, `Main.scala`, `api/` et `infrastructure/config/` existent pour l'instant : créer le reste au fur et à mesure, sans créer de dossiers vides uniquement pour respecter ce schéma.
 
 | Chemin | Responsabilité |
 |---|---|
@@ -53,15 +59,16 @@ Sens des dépendances : `api → application → domain` et `infrastructure → 
 
 ### 1.5 Commandes officielles
 
-Ces commandes sont **prévues** par le PRD. Elles n'existent pas encore : les vérifier et mettre à jour cette section lors de l'initialisation des projets sbt et Vite.
+Les commandes backend marquées ✅ ont été exécutées avec succès le 4 décembre 2026. Les autres sont prévues par le PRD : les vérifier et mettre à jour ce tableau lorsqu'elles deviennent disponibles.
 
 | Objectif | Commande |
 |---|---|
-| Compiler le backend | `cd backend && sbt compile` |
-| Lancer l'API sans Docker | `cd backend && STORAGE=memory sbt run` |
-| Tests unitaires et de concurrence | `cd backend && sbt test` |
-| Tests d'intégration PostgreSQL | `cd backend && sbt it/test` (nécessite Docker) |
-| Formatage backend | `cd backend && sbt scalafmtCheckAll` (outillage proposé, à valider) |
+| Compiler le backend ✅ | `cd backend && sbt compile` |
+| Lancer l'API sans Docker ✅ | `cd backend && STORAGE=memory sbt run` (port : `SERVER_PORT`, 8080 par défaut) |
+| Tests unitaires et de concurrence ✅ | `cd backend && sbt test` |
+| Tests d'intégration PostgreSQL ✅ (aucun test pour l'instant) | `cd backend && sbt it/test` (nécessitera Docker) |
+| Vérifier le formatage backend ✅ | `cd backend && sbt scalafmtCheckAll scalafmtSbtCheck` |
+| Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt` |
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |
 | Vérification frontend | `cd frontend && npm run lint && npx tsc --noEmit && npm run build` |
 | Application complète | `docker compose up --build` |
