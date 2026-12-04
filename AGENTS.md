@@ -25,7 +25,8 @@ Documents de référence :
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : suites de contrat et tests de concurrence, d'import, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
 - **Docker :** `docker-compose.yml` lance PostgreSQL et le backend issu de `backend/Dockerfile`. La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande.
-- **Branches :** `main` et `dev` (voir §8.1).
+- **Documentation backend :** le README racine contient le démarrage, les exemples d'API et les explications sur les fonctions pures et la concurrence. La configuration détaillée est dans `backend/README.md`.
+- **Branches :** `main` et `dev`, avec le backend implémenté sur `feature/backend` (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
@@ -54,14 +55,14 @@ Les commandes backend marquées ✅ ont été exécutées avec succès le 4 déc
 |---|---|
 | Compiler le backend ✅ | `cd backend && sbt compile` |
 | Lancer l'API sans Docker ✅ | `cd backend && STORAGE=memory sbt run` (port : `SERVER_PORT`, 8080 par défaut) |
-| Tests unitaires et de concurrence ✅ | `cd backend && sbt test` |
+| Tests unitaires, de concurrence et d'API en mémoire ✅ | `cd backend && sbt test` |
 | Tests d'intégration PostgreSQL ✅ | `cd backend && sbt it/test` (Docker requis) |
-| Vérifier le formatage backend ✅ | `cd backend && sbt scalafmtCheckAll scalafmtSbtCheck` |
-| Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt` |
+| Vérifier le formatage backend ✅ | `cd backend && sbt scalafmtCheckAll scalafmtSbtCheck it/scalafmtCheckAll` |
+| Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt it/scalafmtAll` |
 | Assembler le JAR autonome ✅ | `cd backend && sbt assembly` |
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |
 | Vérification frontend | `cd frontend && npm run lint && npx tsc --noEmit && npm run build` |
-| Backend et PostgreSQL dans Docker ✅ | `docker compose up --build` (frontend à venir) |
+| Backend et PostgreSQL dans Docker ✅ | `docker compose up --build -d --wait` (frontend à venir) |
 
 Avant de modifier le code, inspecter l'arborescence, les fichiers de configuration, les dépendances, les tests et les conventions déjà présents. Respecter les décisions documentées. Mettre à jour cette section dès que la structure réelle diverge de la cible ou évolue.
 

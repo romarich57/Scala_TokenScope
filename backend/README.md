@@ -2,7 +2,7 @@
 
 API REST en Scala 3 avec ZIO et ZIO HTTP. Elle porte toute la logique métier : validation, calcul des coûts, statistiques, concurrence et persistance.
 
-Architecture détaillée : [docs/architecture.md](../docs/architecture.md).
+Pour installer et essayer l'API depuis un clone, suivre le [README racine](../README.md#installation-et-lancement). Ce document précise les commandes et la configuration propres au backend. Voir aussi [l'architecture](../docs/architecture.md).
 
 ## Contenu du dossier
 
@@ -19,6 +19,7 @@ backend/
 │   │   ├── application/      Cas d'usage et contrats d'accès aux données
 │   │   ├── infrastructure/   PostgreSQL, mémoire, fichiers, configuration
 │   │   └── api/              Endpoints HTTP, JSON, Swagger
+│   ├── main/resources/db/migration/  Migrations Flyway embarquées dans le JAR
 │   └── test/scala/tokenscope/   Tests, même arborescence que main/
 ├── integration-tests/        Tests sur un vrai PostgreSQL (Testcontainers, nécessite Docker)
 └── target/                   Généré par sbt, ignoré par Git
@@ -37,19 +38,19 @@ Chaque couche contient un `README.md` qui décrit son rôle et ses interdits.
 | Objectif | Commande |
 |---|---|
 | Lancer l'API en mémoire, sans base | `STORAGE=memory sbt run` |
-| Lancer l'API avec une base PostgreSQL existante | `STORAGE=postgres sbt run` |
+| Lancer l'API avec une base PostgreSQL existante | `STORAGE=postgres sbt run` (renseigner les variables `DB_*` et `POSTGRES_*`) |
 | Choisir le port | `SERVER_PORT=18080 STORAGE=memory sbt run` |
 | Tests unitaires, de concurrence et d'API en mémoire | `sbt test` |
 | Tests d'intégration sur PostgreSQL 18 | `sbt it/test` |
 | Assembler le JAR autonome | `sbt assembly` → `target/scala-3.10.1/tokenscope.jar` |
-| Vérification complète du backend mémoire | `sbt -batch clean compile test scalafmtCheckAll scalafmtSbtCheck` |
-| Vérifier le formatage | `sbt scalafmtCheckAll scalafmtSbtCheck` |
-| Formater | `sbt scalafmtAll scalafmtSbt` |
+| Vérifier le backend sans base | `sbt -batch clean compile test scalafmtCheckAll scalafmtSbtCheck it/scalafmtCheckAll` |
+| Vérifier le formatage | `sbt scalafmtCheckAll scalafmtSbtCheck it/scalafmtCheckAll` |
+| Formater | `sbt scalafmtAll scalafmtSbt it/scalafmtAll` |
 
 Une fois l'API démarrée :
 
 - `http://localhost:8080/health` renvoie `{"status":"UP"}` ;
-- `http://localhost:8080/health/ready` renvoie `{"status":"UP","storage":"memory"}` ;
+- `http://localhost:8080/health/ready` indique `memory` ou `postgres`, selon le stockage ; en mode PostgreSQL, une base inaccessible donne un statut HTTP `503` ;
 - `http://localhost:8080/docs` affiche Swagger UI ; le contrat est aussi accessible sur `/openapi.json`.
 
 L'API `/api/v1` expose les projets, fournisseurs, modèles, consommations et statistiques.
@@ -73,7 +74,7 @@ curl -fsS -X POST http://localhost:8080/api/v1/imports/local
 curl -fsS http://localhost:8080/api/v1/imports/local/status
 ```
 
-Le rapport compte les fichiers effectivement analysés (`filesScanned`) séparément de ceux ignorés car inchangés (`filesSkippedUnchanged`). Deux imports simultanés ne sont pas autorisés : l'API renvoie `409 IMPORT_ALREADY_RUNNING`. Les empreintes de fichier sont conservées en mémoire ; un redémarrage déclenche une relecture au prochain import. Les UUID stables empêchent une seconde insertion en PostgreSQL.
+Le rapport compte les fichiers effectivement analysés (`filesScanned`) séparément de ceux ignorés car inchangés (`filesSkippedUnchanged`). Un second import simultané reçoit `409 IMPORT_ALREADY_RUNNING`. Le statut expose `running`, `lastReport` et les sources détectées. Les empreintes de fichier (date de modification et taille) sont conservées en mémoire ; un redémarrage déclenche une relecture au prochain import. Les UUID stables empêchent une seconde insertion en PostgreSQL.
 
 L'import ne traite que les métadonnées JSONL des sous-dossiers `projects/` et `sessions/`. Les fichiers d'authentification ne sont ni montés ni ouverts. Les lignes JSON invalides ou tronquées sont comptées et ignorées. Une erreur de lecture de fichier laisse le fichier éligible au prochain import. Sans `cwd` dans une entrée Claude Code, le projet de secours correspond au dossier du journal, dont le nom encodé ne permet pas de retrouver de manière fiable le chemin d'origine.
 
