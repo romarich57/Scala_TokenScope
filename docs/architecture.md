@@ -1,0 +1,189 @@
+# Architecture de TokenScope
+
+Ce document explique comment le repository est organisé, ce que contient chaque dossier et où placer chaque nouveau morceau de code. Pour le *quoi* et le *pourquoi* fonctionnels, voir [PRD.md](./PRD.md).
+
+## 1. Vue d'ensemble
+
+TokenScope est composé de trois éléments qui s'exécutent sur la machine de l'utilisateur :
+
+```text
+ Navigateur
+ ┌────────────────────────────────────┐
+ │ frontend/   React + TypeScript     │  AFFICHAGE
+ └──────────────────┬─────────────────┘
+                    │ HTTP / JSON  (/api/v1/...)
+ ┌──────────────────▼─────────────────┐
+ │ backend/   Scala 3 + ZIO           │
+ │   api/              HTTP, JSON     │  EXPOSITION
+ │   application/      cas d'usage    │  MÉTIER
+ │   domain/           règles pures   │  MÉTIER (pur)
+ │   infrastructure/   stockage, I/O  │  ACCÈS AUX DONNÉES
+ └────────┬────────────────┬──────────┘
+          │                │ lecture seule
+ ┌────────▼────────┐ ┌─────▼──────────────────┐
+ │ PostgreSQL      │ │ ~/.claude, ~/.codex    │
+ │ ou mémoire      │ │ journaux locaux        │
+ └─────────────────┘ └────────────────────────┘
+```
+
+Principe directeur : **toute la logique métier vit dans le backend**, dans `domain` et `application`. Le frontend affiche, la base stocke, et aucun des deux ne calcule de coût ni de statistique.
+
+## 2. Carte du repository
+
+```text
+.
+├── README.md            Point d'entrée : présentation, démarrage, liens
+├── AGENTS.md            Règles pour les agents de développement (Codex, Claude Code)
+├── CLAUDE.md            Importe AGENTS.md pour Claude Code
+├── Scala.md             Conventions Scala et programmation fonctionnelle
+├── docs/
+│   ├── PRD.md           Spécification fonctionnelle et technique
+│   └── architecture.md  Ce document
+├── backend/             API REST Scala (détail en §3)
+├── frontend/            Application React (détail en §4)
+├── scripts/             (à venir) chargement des données de démonstration
+├── docker-compose.yml   (à venir) lancement complet : base + backend + frontend
+└── .env.example         (à venir) variables d'environnement documentées
+```
+
+## 3. Backend
+
+### 3.1 Dossiers sbt
+
+Un projet sbt suit une convention fixe, héritée de Maven. La voici, dossier par dossier :
+
+| Dossier ou fichier | Contenu | Versionné ? |
+|---|---|---|
+| `build.sbt` | Définition du build : versions, dépendances, sous-projets | Oui |
+| `project/` | Configuration *de sbt lui-même* : `build.properties` (version de sbt) et `plugins.sbt` (plugins, par exemple scalafmt). Aucun code applicatif | Oui |
+| `src/main/scala/` | Code de l'application | Oui |
+| `src/main/resources/` | Fichiers non Scala embarqués, par exemple les migrations SQL (`db/migration/`) | Oui |
+| `src/test/scala/` | Tests unitaires et de concurrence, exécutés par `sbt test`, sans Docker | Oui |
+| `src/test/resources/` | Données de test, par exemple les journaux JSONL anonymisés (`fixtures/`) | Oui |
+| `integration-tests/` | Sous-projet sbt séparé pour les tests sur un vrai PostgreSQL (Testcontainers). Lancé par `sbt it/test` ; nécessite Docker | Oui |
+| `target/`, `project/target/`, `project/project/` | Sorties de compilation générées par sbt. Supprimables à tout moment | **Non** (`.gitignore`) |
+| `.scalafmt.conf` | Règles de formatage | Oui |
+
+Le chemin `src/main/scala/tokenscope/` est long, mais il est standard : `tokenscope` est le package racine, et tout le code applicatif se trouve sous ce dossier.
+
+### 3.2 Les quatre couches
+
+```text
+backend/src/main/scala/tokenscope/
+├── Main.scala         Assemble les couches (ZLayer) et démarre le serveur
+├── domain/            MÉTIER PUR : règles, calculs, types
+├── application/       MÉTIER ORCHESTRÉ : cas d'usage, contrats d'accès aux données
+├── infrastructure/    ACCÈS AUX DONNÉES : PostgreSQL, mémoire, fichiers, configuration
+└── api/               EXPOSITION HTTP : endpoints, JSON, codes de statut
+```
+
+Chaque dossier de couche contient un `README.md` qui détaille son organisation interne. En résumé :
+
+| Couche | Responsabilité | Exemples | Interdit |
+|---|---|---|---|
+| `domain` | Règles métier et calculs, **fonctions pures** | `AIRequest`, `TokenUsage`, `computeCost`, validation, statistiques, Top N, analyse d'une ligne de journal | ZIO, HTTP, SQL, fichiers, horloge système |
+| `application` | Cas d'usage : enchaîner validation → calcul → stockage ; définir les **contrats** (traits) d'accès aux données | `RequestService`, `StatsService`, `ImportService`, `trait AIRequestRepository` | SQL, JDBC, ZIO HTTP, JSON |
+| `infrastructure` | **Implémenter** les contrats d'`application` avec de vraies technologies | `PostgresAIRequestRepository`, `InMemoryStore`, lecture des fichiers `~/.claude`, `AppConfig` | Règles métier |
+| `api` | Traduire HTTP ⇄ appels de services | Endpoints, DTO, conversion erreur métier → statut HTTP, Swagger | Règles métier, SQL |
+
+### 3.3 Règle de dépendances
+
+```text
+        api ──────────┐
+                      ▼
+               application ──────▶ domain
+                      ▲
+ infrastructure ──────┘
+           (implémente les traits d'application)
+
+ Main ──▶ toutes les couches (assemblage uniquement)
+```
+
+- `domain` ne dépend de rien.
+- `application` dépend uniquement de `domain`.
+- `infrastructure` et `api` dépendent d'`application` et de `domain`, **jamais l'une de l'autre**.
+- Seul `Main` connaît les implémentations concrètes. C'est là que se fait le choix entre PostgreSQL et la mémoire (`STORAGE`).
+
+Ce sens unique permet de tester le métier sans base ni serveur, et de remplacer PostgreSQL par la mémoire sans toucher à une ligne de métier. Vérification rapide : un `import tokenscope.infrastructure` ou `import zio.http` dans `domain/` ou `application/` est une erreur d'architecture.
+
+### 3.4 Exemple de parcours : enregistrer une consommation
+
+```text
+POST /api/v1/requests
+  │
+  ▼ api/            Décode le JSON en DTO, appelle le service
+  ▼ application/    RequestService.create :
+  │                   1. domain.validate(dto)                 → Either[ValidationError, ...]
+  │                   2. repository: projet et modèle existent ?
+  │                   3. domain.computeCost(usage, pricing)   → Option[BigDecimal]
+  │                   4. repository.create(request)
+  ▼ infrastructure/ INSERT PostgreSQL (ou Ref.modify en mémoire)
+  ▲ api/            Erreur métier → 400/404/409 ; succès → 201 + JSON
+```
+
+### 3.5 Tests
+
+Les tests reproduisent l'arborescence du code testé : le test de `domain/pricing/CostCalculator.scala` se trouve dans `src/test/scala/tokenscope/domain/pricing/CostCalculatorSpec.scala`.
+
+| Où | Quoi | Commande |
+|---|---|---|
+| `src/test/scala/tokenscope/domain/` | Fonctions pures : coûts, validation, statistiques, analyse des journaux | `sbt test` |
+| `src/test/scala/tokenscope/application/` | Services branchés sur l'implémentation mémoire | `sbt test` |
+| `src/test/scala/tokenscope/infrastructure/` | Repository mémoire, tests de concurrence en mémoire (PRD §13.8) | `sbt test` |
+| `src/test/scala/tokenscope/api/` | Endpoints : statuts, JSON | `sbt test` |
+| `integration-tests/src/test/scala/` | Repository PostgreSQL réel, tests de concurrence B, C et D sur PostgreSQL | `sbt it/test` |
+
+## 4. Frontend
+
+### 4.1 Organisation
+
+Le frontend est une application React + TypeScript + Vite, dont tout le code se trouve dans `frontend/`. Il est organisé en trois rôles, qui reproduisent la séparation du backend :
+
+- **accès aux données** (`data/`) : appelle le backend ;
+- **fonctionnalités** (`features/`) : assemble les données et l'affichage pour chaque page ;
+- **affichage** (`components/`, `lib/`) : présente les données reçues.
+
+Le dossier d'accès aux données s'appelle `data/` et non `api/`, pour éviter toute confusion avec le package `api/` du backend, qui joue le rôle inverse (il *reçoit* les requêtes HTTP).
+
+```text
+frontend/src/
+├── main.tsx           Démarrage de l'application
+├── app/               Routeur, layout (navigation latérale), providers (TanStack Query)
+├── data/              ACCÈS AUX DONNÉES : seul endroit qui appelle le backend
+│   ├── httpClient.ts    fetch + gestion des erreurs au format PRD §12
+│   ├── types.ts         Types TypeScript du contrat de l'API (DTO)
+│   └── requests.ts, stats.ts, projects.ts, ...  une fonction par endpoint
+├── features/          FONCTIONNALITÉS : une page et ce qui lui est propre
+│   ├── dashboard/       DashboardPage, hooks (useStats...), graphiques spécifiques
+│   ├── requests/        RequestsPage, formulaire, tableau
+│   └── imports/         (P1) bouton Sync local sessions, rapport d'import
+├── components/        AFFICHAGE RÉUTILISABLE : cartes, tableaux, graphiques génériques
+└── lib/               Utilitaires purs d'affichage : format des montants, tokens, dates
+```
+
+### 4.2 Règles
+
+| Dossier | Peut utiliser | Ne doit jamais |
+|---|---|---|
+| `data/` | `fetch`, `types.ts` | Contenir du JSX ou de l'état React |
+| `features/*/` | `data/`, `components/`, `lib/`, TanStack Query | Appeler `fetch` directement |
+| `components/` | `lib/` | Appeler l'API : il reçoit tout par ses props |
+| `lib/` | Rien | Calculer un coût ou une statistique : c'est le travail du backend (PRD §7.9) |
+
+Flux d'une page : `DashboardPage` → hook `useStats(filtres)` → `data/stats.ts` → `GET /api/v1/stats` → les données sont passées en props à `components/StatCard`, `components/charts/...`.
+
+Les types de `data/types.ts` reproduisent le contrat OpenAPI exposé par le backend (`/docs`). En cas de divergence, c'est le backend qui fait foi.
+
+## 5. Où mettre quoi ?
+
+| Je veux… | Emplacement |
+|---|---|
+| Ajouter une règle de calcul ou de validation | `backend/.../domain/` + test dans `src/test/.../domain/` |
+| Ajouter un cas d'usage (par exemple « dupliquer un projet ») | `backend/.../application/service/` |
+| Lire une nouvelle source de données (par exemple OpenCode) | Analyse pure dans `domain/ingest/`, lecture des fichiers dans `infrastructure/ingest/` |
+| Changer le schéma de la base | Nouvelle migration `backend/src/main/resources/db/migration/V<n>__<description>.sql` |
+| Ajouter un endpoint | `backend/.../api/` + déclaration dans `ApiDocs` pour Swagger |
+| Ajouter une variable d'environnement | `infrastructure/config/AppConfig.scala` + `.env.example` + README |
+| Ajouter une page | `frontend/src/features/<fonctionnalité>/` + route dans `app/` |
+| Ajouter un composant visuel réutilisable | `frontend/src/components/` |
+| Appeler un nouvel endpoint depuis le frontend | `frontend/src/data/` |

@@ -41,7 +41,7 @@ lazy val root = project
 // Integration tests against a real PostgreSQL instance (Testcontainers).
 // Kept separate so that `sbt test` stays Docker-free: run with `sbt it/test`.
 lazy val it = project
-  .in(file("it"))
+  .in(file("integration-tests"))
   .dependsOn(root % "compile->compile;test->test")
   .settings(
     name := "tokenscope-it",

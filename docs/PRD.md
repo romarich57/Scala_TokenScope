@@ -2368,77 +2368,45 @@ Les données de démonstration doivent être chargées par un script distinct af
 
 # 16. Organisation du dépôt GitHub
 
-Structure recommandée :
+L'organisation détaillée, le rôle de chaque dossier et les règles de dépendances entre couches sont décrits dans [architecture.md](./architecture.md), qui fait référence. Vue résumée :
 
 ```text
-tokenscope/
+.
+├── README.md
+├── AGENTS.md, CLAUDE.md, Scala.md     règles de développement
+├── docs/
+│   ├── PRD.md
+│   └── architecture.md
 ├── backend/
 │   ├── build.sbt
-│   ├── project/
-│   ├── Dockerfile
-│   └── src/
-│       ├── main/
-│       │   ├── scala/
-│       │   │   └── tokenscope/
-│       │   │       ├── domain/
-│       │   │       │   ├── model/
-│       │   │       │   ├── error/
-│       │   │       │   ├── validation/
-│       │   │       │   ├── analytics/
-│       │   │       │   └── ingest/        # analyse JSONL + normalisation (pur)
-│       │   │       ├── application/
-│       │   │       │   ├── service/
-│       │   │       │   └── repository/
-│       │   │       ├── infrastructure/
-│       │   │       │   ├── database/
-│       │   │       │   ├── repository/
-│       │   │       │   ├── ingest/        # parcours des dossiers, lecture en streaming
-│       │   │       │   ├── provider/
-│       │   │       │   └── config/
-│       │   │       ├── api/
-│       │   │       │   ├── routes/
-│       │   │       │   ├── dto/
-│       │   │       │   └── middleware/
-│       │   │       └── Main.scala
-│       │   └── resources/
-│       │       └── db/migration/
-│       └── test/
-│           ├── resources/
-│           │   └── fixtures/          # journaux JSONL anonymisés
-│           └── scala/
-│               └── tokenscope/
-│                   ├── domain/
-│                   ├── application/
-│                   ├── repository/
-│                   ├── concurrency/
-│                   ├── ingest/
-│                   └── integration/
+│   ├── project/                       configuration de sbt
+│   ├── src/main/scala/tokenscope/
+│   │   ├── Main.scala                 assemblage des ZLayer
+│   │   ├── domain/                    model, error, validation, pricing, analytics, ingest
+│   │   ├── application/               repository (contrats), service
+│   │   ├── infrastructure/            config, persistence/{memory,postgres}, ingest
+│   │   └── api/                       <Ressource>Endpoints, dto, csv, ApiErrors, ApiDocs
+│   ├── src/main/resources/db/migration/
+│   ├── src/test/scala/tokenscope/     même arborescence que main/
+│   ├── src/test/resources/fixtures/   journaux JSONL anonymisés
+│   ├── integration-tests/             tests PostgreSQL (sbt it/test)
+│   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── api/
-│   │   ├── components/
-│   │   ├── features/
-│   │   ├── hooks/
-│   │   ├── layouts/
-│   │   ├── pages/
-│   │   ├── types/
-│   │   └── utils/
+│   │   ├── app/                       routeur, layout, providers
+│   │   ├── data/                      accès aux données (seul appelant du backend)
+│   │   ├── features/                  dashboard, requests, imports
+│   │   ├── components/                affichage réutilisable
+│   │   └── lib/                       formatage d'affichage
 │   ├── package.json
 │   ├── vite.config.ts
 │   └── Dockerfile
 ├── scripts/
 │   └── seed-demo.sh
-├── docs/
-│   ├── PRD.md
-│   ├── architecture.md
-│   └── api.md
-├── .github/
-│   └── workflows/
-│       └── ci.yml
+├── .github/workflows/ci.yml           (P1)
 ├── docker-compose.yml
 ├── .env.example
-├── .gitignore
-└── README.md
+└── .gitignore
 ```
 
 Cette structure constitue une organisation cible. Les dossiers inutilisés ne doivent pas être créés uniquement pour respecter l'arborescence.
