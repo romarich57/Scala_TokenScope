@@ -1,7 +1,9 @@
 package tokenscope.infrastructure.persistence.memory
 
-import tokenscope.application.repository.ProjectRepository
+import java.time.Instant
+import tokenscope.application.repository.{FoundOrCreated, ProjectRepository}
 import tokenscope.domain.error.AppError
+import tokenscope.domain.ingest.ImportedProject
 import tokenscope.domain.model.{Project, ProjectId}
 import zio.{IO, Ref, UIO, URLayer, ZLayer}
 
@@ -22,6 +24,23 @@ final class InMemoryProjectRepository(state: Ref[Store]) extends ProjectReposito
     state.modify { store =>
       if exists(store, project) then (false, store)
       else (true, add(store, project))
+    }
+
+  def findOrCreateByPath(path: String, name: String, now: Instant): UIO[FoundOrCreated[Project]] =
+    state.modify { store =>
+      // Recompute the slug on every Ref retry from the same snapshot used for insertion.
+      store.projects.valuesIterator.find(_.localPath.contains(path)) match
+        case Some(existing) => (FoundOrCreated(existing, false), store)
+        case None           =>
+          val slugs = store.projects.valuesIterator.map(_.slug).toSet
+          val project = Iterator
+            .from(1)
+            .map(ImportedProject.candidate(path, name, now, _))
+            .find(candidate => !slugs.contains(candidate.slug))
+            .getOrElse(throw IllegalStateException("Could not allocate a project slug"))
+          if store.projects.contains(project.id) then
+            throw IllegalStateException("Project UUID collision")
+          (FoundOrCreated(project, true), add(store, project))
     }
 
   private def exists(store: Store, project: Project): Boolean =

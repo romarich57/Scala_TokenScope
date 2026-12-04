@@ -1,14 +1,20 @@
 package tokenscope.api
 
+import java.nio.file.Path
 import tokenscope.AppLayers
 import tokenscope.application.catalog.CatalogSeeder
 import tokenscope.domain.error.AppError
-import zio.{Scope, Task, ZIO}
+import tokenscope.infrastructure.config.ImportConfig
+import tokenscope.infrastructure.ingest.LocalSessionScanner
+import zio.{Scope, Task, ZIO, ZLayer}
 import zio.http.*
 import zio.json.*
 import zio.json.ast.Json
 
 private[api] object ApiTestSupport:
+  val memory =
+    (ZLayer.succeed(ImportConfig.defaults(Path.of("target", "missing-import-fixture"))) >>>
+      LocalSessionScanner.layer) >>> AppLayers.memory
   val prefix = "/api/v1"
   val allowedOrigin = "http://localhost:5173"
   val api: Routes[ApiRoutes.Services, Nothing] =
@@ -58,7 +64,7 @@ private[api] object ApiTestSupport:
       .flatMap(response => response.body.asString.map(Reply(response.status, _, response.headers)))
 
   def seed[R, E, A](effect: ZIO[AppLayers.Live & R, E, A]): ZIO[R & Scope, E | AppError, A] =
-    (CatalogSeeder.seed *> effect).provideSomeLayer[R & Scope](AppLayers.memory)
+    (CatalogSeeder.seed *> effect).provideSomeLayer[R & Scope](memory)
 
   def project(name: String): ZIO[ApiRoutes.Services & Scope, Throwable, String] =
     call(s"$prefix/projects", Method.POST, s"""{"name":"$name"}""").flatMap(reply =>

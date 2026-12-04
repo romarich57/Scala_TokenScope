@@ -82,7 +82,7 @@ Chaque dossier de couche contient un `README.md` qui détaille son organisation 
 
 | Couche | Responsabilité | Exemples | Interdit |
 |---|---|---|---|
-| `domain` | Règles métier et calculs, **fonctions pures** | `AIRequest`, `TokenUsage`, `computeCost`, validation, statistiques, Top N, analyse d'une ligne de journal | ZIO, HTTP, SQL, fichiers, horloge système |
+| `domain` | Règles métier et calculs, **fonctions pures** | `AIRequest`, `TokenUsage`, `computeCost`, validation, statistiques, Top N, analyse d'une ligne de journal | Effets ZIO, HTTP, SQL, fichiers, horloge système |
 | `application` | Cas d'usage : enchaîner validation → calcul → stockage ; définir les **contrats** (traits) d'accès aux données | `RequestService`, `StatsService`, `ImportService`, `trait AIRequestRepository` | SQL, JDBC, ZIO HTTP, JSON |
 | `infrastructure` | **Implémenter** les contrats d'`application` avec de vraies technologies | `PostgresAIRequestRepository`, `InMemoryStore`, lecture des fichiers `~/.claude`, `AppConfig` | Règles métier |
 | `api` | Traduire HTTP ⇄ appels de services | Endpoints, DTO, conversion erreur métier → statut HTTP, Swagger | Règles métier, SQL |
@@ -100,7 +100,7 @@ Chaque dossier de couche contient un `README.md` qui détaille son organisation 
  Main et AppLayers ──▶ toutes les couches (assemblage uniquement)
 ```
 
-- `domain` ne dépend de rien.
+- `domain` ne dépend d'aucune autre couche. `domain/ingest` fait exception à l'interdiction d'importer la famille ZIO : il utilise uniquement les décodeurs purs de `zio.json`.
 - `application` dépend uniquement de `domain`.
 - `infrastructure` et `api` dépendent d'`application` et de `domain`, **jamais l'une de l'autre**.
 - `Main` choisit le stockage (`STORAGE`) et `AppLayers` assemble les implémentations. En mode PostgreSQL, Flyway applique les migrations avant l'amorçage du catalogue, puis le serveur démarre.

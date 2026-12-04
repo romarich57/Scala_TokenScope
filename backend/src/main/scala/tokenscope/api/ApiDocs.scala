@@ -39,7 +39,9 @@ object ApiDocs:
     ModelEndpoints.list,
     ModelEndpoints.create,
     ModelEndpoints.pricing,
-    DemoEndpoints.load
+    DemoEndpoints.load,
+    ImportEndpoints.runImport,
+    ImportEndpoints.status
   )
 
   private lazy val swaggerPage: UIO[String] =

@@ -2,11 +2,11 @@
 
 **Suivez votre consommation de tokens IA et son coût, en local.**
 
-TokenScope centralise les consommations de modèles d'IA (OpenAI, Anthropic, modèles locaux, etc.) et calcule leur coût estimé. Le tableau de bord et l'import des journaux locaux de Claude Code et de Codex sont prévus.
+TokenScope centralise les consommations de modèles d'IA (OpenAI, Anthropic, modèles locaux, etc.) et calcule leur coût estimé. Le backend peut importer les métadonnées d'usage des sessions locales Claude Code et Codex. Le tableau de bord est à venir.
 
 Projet universitaire de programmation fonctionnelle en Scala.
 
-> **État du projet :** l'API gère en mémoire ou sur PostgreSQL les consommations, le catalogue, les projets et les statistiques. Elle propose un export CSV et des données de démonstration à charger sur demande. L'import local et le frontend restent à réaliser. Ce README sera complété selon le [PRD §19](docs/PRD.md#19-readme-attendu).
+> **État du projet :** l'API gère en mémoire ou sur PostgreSQL les consommations, le catalogue, les projets et les statistiques. Elle propose l'import local, l'export CSV et des données de démonstration à charger sur demande. Le frontend reste à réaliser. Ce README sera complété selon le [PRD §19](docs/PRD.md#19-readme-attendu).
 
 ## Organisation du repository
 
@@ -49,3 +49,5 @@ sbt test                   # tests unitaires, de concurrence et d'API en mémoir
 - Contrat OpenAPI : <http://localhost:8080/openapi.json>
 
 Pour utiliser une base PostgreSQL existante, voir [la configuration du backend](backend/README.md#variables-denvironnement). Le frontend reste à venir.
+
+Pour importer l'usage des outils installés, appeler `POST /api/v1/imports/local`. Les fichiers d'authentification ne sont jamais ouverts et seuls les compteurs et métadonnées sont importés. Voir [l'import des sessions locales](backend/README.md#import-des-sessions-locales) pour les chemins et l'activation facultative de la synchronisation périodique.

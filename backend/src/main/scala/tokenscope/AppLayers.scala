@@ -2,6 +2,7 @@ package tokenscope
 
 import tokenscope.api.ApiRoutes
 import tokenscope.application.demo.DemoService
+import tokenscope.application.ingest.SessionScanner
 import tokenscope.application.repository.*
 import tokenscope.application.service.*
 import tokenscope.domain.error.AppError
@@ -19,15 +20,20 @@ object AppLayers:
       InMemoryProjectRepository.layer ++ InMemoryAIRequestRepository.layer
   )
 
-  val services: ZLayer[Repositories, Nothing, ApiRoutes.Services] =
+  val services: URLayer[Repositories & SessionScanner, ApiRoutes.Services] =
     RequestService.layer ++ StatsService.layer ++ ProjectService.layer ++
-      ProviderService.layer ++ ModelService.layer ++ DemoService.layer
+      ProviderService.layer ++ ModelService.layer ++ DemoService.layer ++ ImportService.layer
 
-  val memory: ULayer[Live] = memoryRepositories >+> services
+  val memory: URLayer[SessionScanner, Live] =
+    ZLayer.makeSome[SessionScanner, Live](memoryRepositories, services)
 
   val postgresRepositories: URLayer[Database, Repositories] =
     PostgresProviderRepository.layer ++ PostgresModelRepository.layer ++
       PostgresProjectRepository.layer ++ PostgresAIRequestRepository.layer
 
-  val postgres: ZLayer[PostgresConfig, AppError, Database & Live] =
-    Database.layer >+> (postgresRepositories >+> services)
+  val postgres: ZLayer[PostgresConfig & SessionScanner, AppError, Database & Live] =
+    ZLayer.makeSome[PostgresConfig & SessionScanner, Database & Live](
+      Database.layer,
+      postgresRepositories,
+      services
+    )

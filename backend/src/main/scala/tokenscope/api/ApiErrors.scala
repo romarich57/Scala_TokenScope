@@ -79,7 +79,7 @@ private[api] object ApiErrors:
         "actual" -> actual.toString
       )
     case AppError.ImportAlreadyRunning =>
-      failure(conflict, "IMPORT_ALREADY_RUNNING", "Import already running")
+      failure(conflict, "IMPORT_ALREADY_RUNNING", "Import already running", "running" -> "true")
     case AppError.AnalyticsLimitExceeded(limit) =>
       failure(
         Status.UnprocessableEntity,

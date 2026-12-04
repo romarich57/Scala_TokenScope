@@ -1,6 +1,5 @@
 package tokenscope.api
 
-import tokenscope.AppLayers
 import tokenscope.application.repository.ProviderRepository
 import tokenscope.application.service.ProviderService
 import tokenscope.domain.error.AppError
@@ -112,8 +111,8 @@ object ApiBoundarySpec extends ZIOSpecDefault:
       val storage = ZLayer.succeed(new ProviderService(repository))
       val defects = ZLayer.succeed(defectiveService)
       for
-        unavailable <- call(path).provideSomeLayer[zio.Scope](AppLayers.memory ++ storage)
-        unexpected <- call(path).provideSomeLayer[zio.Scope](AppLayers.memory ++ defects)
+        unavailable <- call(path).provideSomeLayer[zio.Scope](memory ++ storage)
+        unexpected <- call(path).provideSomeLayer[zio.Scope](memory ++ defects)
       yield assertTrue(
         unavailable.status == Status.ServiceUnavailable,
         unavailable.error("DATABASE_UNAVAILABLE"),

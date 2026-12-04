@@ -1,6 +1,7 @@
 package tokenscope.infrastructure.config
 
 import java.net.URI
+import java.nio.file.Path
 import java.util.Locale
 import scala.util.Try
 import zio.*
@@ -15,6 +16,7 @@ enum StorageMode:
 final case class AppConfig(
     serverPort: Int,
     storage: StorageMode,
+    imports: ImportConfig,
     corsAllowedOrigins: Set[String] = AppConfig.DefaultCorsAllowedOrigins,
     postgres: PostgresConfig = PostgresConfig(),
     serverHost: String = AppConfig.DefaultHost
@@ -31,18 +33,20 @@ object AppConfig:
     * every rule can be unit-tested without touching global state. All errors are accumulated rather
     * than stopping at the first one, so a misconfigured start reports everything at once.
     */
-  def fromEnv(lookup: String => Option[String]): Either[List[String], AppConfig] =
+  def fromEnv(lookup: String => Option[String], homeDir: Path): Either[List[String], AppConfig] =
     val port = parsePort(lookup("SERVER_PORT"))
     val storage = parseStorage(lookup("STORAGE"))
     val origins = parseOrigins(lookup("CORS_ALLOWED_ORIGINS"))
     val postgres = PostgresConfig.fromEnv(lookup)
     val host = parseHost(lookup("SERVER_HOST"))
-    (port, storage, origins, postgres, host) match
-      case (Right(p), Right(s), Right(o), Right(db), Right(h)) => Right(AppConfig(p, s, o, db, h))
-      case _                                                   =>
+    val imports = ImportConfig.fromEnv(lookup, homeDir)
+    (port, storage, origins, postgres, host, imports) match
+      case (Right(p), Right(s), Right(o), Right(db), Right(h), Right(i)) =>
+        Right(AppConfig(p, s, i, o, db, h))
+      case _ =>
         Left(
           port.left.toSeq.toList ++ storage.left.toSeq.toList ++ origins.left.toSeq.toList ++
-            postgres.left.toSeq.toList.flatten ++ host.left.toSeq.toList
+            postgres.left.toSeq.toList.flatten ++ host.left.toSeq.toList ++ imports.left.toSeq.toList.flatten
         )
 
   private def parseHost(raw: Option[String]): Either[String, String] =
@@ -100,8 +104,12 @@ object AppConfig:
     ZLayer.fromZIO {
       for
         env <- System.envs.orDie
+        home <- System
+          .property("user.home")
+          .orDie
+          .someOrFail(IllegalArgumentException("User home directory is unavailable"))
         config <- ZIO
-          .fromEither(fromEnv(env.get))
+          .fromEither(fromEnv(env.get, Path.of(home)))
           .mapError(errors =>
             IllegalArgumentException(errors.mkString("Invalid configuration: ", "; ", ""))
           )

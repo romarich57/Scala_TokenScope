@@ -9,7 +9,7 @@ Implémente les contrats définis dans `application/repository/` avec de vraies 
 | `config/` | `AppConfig` : lecture et validation des variables d'environnement | ✅ existe |
 | `persistence/memory/` | Les quatre repositories partagent un `Ref[Store]`. Utilisés en mode `STORAGE=memory`, dans les tests de contrat, de concurrence et d'API | ✅ existe |
 | `persistence/postgres/` | Repositories JDBC, pool HikariCP borné, migrations Flyway au démarrage et contrôle de disponibilité. Utilisés par `STORAGE=postgres` | ✅ existe |
-| `ingest/` | Parcours de `~/.claude` et `~/.codex`, lecture des fichiers JSONL en streaming. L'analyse de chaque ligne est déléguée à `domain/ingest/` | P1 |
+| `ingest/` | Parcours en lecture seule des sous-dossiers de session et lecture JSONL en flux, limitée à la taille observée. Les liens symboliques du parcours sont ignorés. | ✅ existe |
 
 ## Règles
 

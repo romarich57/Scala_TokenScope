@@ -1,7 +1,6 @@
 package tokenscope.api
 
 import java.time.Instant
-import tokenscope.AppLayers
 import tokenscope.application.catalog.DefaultCatalog
 import tokenscope.application.service.StatsService
 import zio.http.*
@@ -143,7 +142,7 @@ object CatalogueAndStatsEndpointsSpec extends ZIOSpecDefault:
       }
     },
     test("returns 422 for a bounded analytics operation rather than reporting partial results") {
-      val limited = AppLayers.memory >+> StatsService.withLimit(1)
+      val limited = memory >+> StatsService.withLimit(1)
       (for
         _ <- tokenscope.application.catalog.CatalogSeeder.seed
         _ <- call(s"$prefix/demo/load", Method.POST)
@@ -159,6 +158,6 @@ object CatalogueAndStatsEndpointsSpec extends ZIOSpecDefault:
         .map(reply =>
           assertTrue(reply.status == Status.NotFound, reply.error("PROVIDER_NOT_FOUND"))
         )
-        .provideSomeLayer[zio.Scope](AppLayers.memory)
+        .provideSomeLayer[zio.Scope](memory)
     }
   )

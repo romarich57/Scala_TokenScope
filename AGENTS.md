@@ -21,15 +21,15 @@ Documents de référence :
 
 ### 1.2 État actuel (au 4 décembre 2026)
 
-- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV et le chargement explicite de la démonstration, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`. L'import local reste à implémenter.
-- **Sous-projet `it`** (dossier `backend/integration-tests/`) : suite de contrat, tests de concurrence, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
+- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV, la démonstration et l'import local Claude Code/Codex, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`.
+- **Sous-projet `it`** (dossier `backend/integration-tests/`) : suites de contrat et tests de concurrence, d'import, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
 - **Docker :** `docker-compose.yml` lance PostgreSQL et le backend issu de `backend/Dockerfile`. La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande.
 - **Branches :** `main` et `dev` (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
-- backend : `api → application → domain` et `infrastructure → application → domain`. `domain` ne dépend de rien ; `api` et `infrastructure` ne se connaissent pas ; `Main` et `AppLayers` assemblent les couches au point d'entrée ;
+- backend : `api → application → domain` et `infrastructure → application → domain`. `domain` ne dépend d'aucune autre couche ; seuls les parseurs purs de `domain/ingest` utilisent `zio.json`. `api` et `infrastructure` ne se connaissent pas ; `Main` et `AppLayers` assemblent les couches au point d'entrée ;
 - frontend : `features → data, components, lib`. Seul `data/` appelle le backend, et `components` n'appelle jamais l'API ; aucun calcul de coût ni de statistique côté frontend.
 
 Créer les dossiers au fur et à mesure des besoins, jamais vides. Toute nouvelle couche, tout nouveau dossier de premier niveau ou toute exception au sens des dépendances doit d'abord être validé, puis reporté dans `docs/architecture.md`.

@@ -16,3 +16,8 @@ trait ModelRepository:
       updatedAt: Instant
   ): IO[AppError, Model]
   def insertIfAbsent(model: Model): IO[AppError, Boolean]
+  def findOrCreate(
+      providerId: ProviderId,
+      identifier: String,
+      now: Instant
+  ): IO[AppError, FoundOrCreated[Model]]

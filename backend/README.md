@@ -66,6 +66,21 @@ Depuis la racine, `docker compose up --build -d` démarre PostgreSQL et le JAR s
 
 Le coût en base utilise `NUMERIC(35,12)`, au lieu de la précision initiale du [PRD §9.4](../docs/PRD.md#94-table-ai_requests). Ce format couvre les coûts calculables pour toutes les quantités de tokens et tous les tarifs autorisés.
 
+## Import des sessions locales
+
+```bash
+curl -fsS -X POST http://localhost:8080/api/v1/imports/local
+curl -fsS http://localhost:8080/api/v1/imports/local/status
+```
+
+Le rapport compte les fichiers effectivement analysés (`filesScanned`) séparément de ceux ignorés car inchangés (`filesSkippedUnchanged`). Deux imports simultanés ne sont pas autorisés : l'API renvoie `409 IMPORT_ALREADY_RUNNING`. Les empreintes de fichier sont conservées en mémoire ; un redémarrage déclenche une relecture au prochain import. Les UUID stables empêchent une seconde insertion en PostgreSQL.
+
+L'import ne traite que les métadonnées JSONL des sous-dossiers `projects/` et `sessions/`. Les fichiers d'authentification ne sont ni montés ni ouverts. Les lignes JSON invalides ou tronquées sont comptées et ignorées. Une erreur de lecture de fichier laisse le fichier éligible au prochain import. Sans `cwd` dans une entrée Claude Code, le projet de secours correspond au dossier du journal, dont le nom encodé ne permet pas de retrouver de manière fiable le chemin d'origine.
+
+Sous Linux, pour lire des journaux privés dans Compose sans élargir leurs permissions, lancer avec `BACKEND_UID=$(id -u) BACKEND_GID=$(id -g) docker compose up --build -d` depuis un compte non root. Les montages restent en lecture seule. Sur Windows, utiliser les chemins d'hôte explicites dans `.env`.
+
+Pour un outil accessible via un abonnement, le coût estimé correspond à l'équivalent au tarif API et ne représente pas ce qui a été facturé. Un modèle inconnu est créé sans tarif.
+
 ## Variables d'environnement
 
 | Variable | Valeurs | Défaut |
@@ -79,5 +94,9 @@ Le coût en base utilise `NUMERIC(35,12)`, au lieu de la précision initiale du 
 | `POSTGRES_DB`, `POSTGRES_USER` | Base et utilisateur PostgreSQL | `tokenscope`, `tokenscope` |
 | `POSTGRES_PASSWORD` | Mot de passe PostgreSQL | `tokenscope_local` (local uniquement) |
 | `DB_POOL_SIZE` | Nombre maximal de connexions (1 à 50) | `10` |
+| `CLAUDE_HOME`, `CODEX_HOME` | Dossiers lus hors de Compose | `~/.claude`, `~/.codex` |
+| `HOST_CLAUDE_DIR`, `HOST_CODEX_DIR` | Dossiers hôte dont seuls les sous-dossiers de sessions sont montés en lecture seule | `~/.claude`, `~/.codex` |
+| `BACKEND_UID`, `BACKEND_GID` | Identité du processus non root sous Compose | `10001`, `10001` |
+| `IMPORT_INTERVAL` | Vide pour désactiver ; sinon une durée d'au moins 30 s, p. ex. `5m` | vide |
 
 Une valeur invalide empêche le démarrage, avec un message qui liste toutes les erreurs.

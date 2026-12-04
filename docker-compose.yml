@@ -16,6 +16,7 @@ services:
 
   backend:
     build: ./backend
+    user: "${BACKEND_UID:-10001}:${BACKEND_GID:-10001}"
     environment:
       STORAGE: postgres
       DB_HOST: database
@@ -26,7 +27,19 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tokenscope_local}
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: "8080"
+      CLAUDE_HOME: /data/claude
+      CODEX_HOME: /data/codex
+      IMPORT_INTERVAL: ${IMPORT_INTERVAL:-}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+    volumes:
+      - type: bind
+        source: ${HOST_CLAUDE_DIR:-${HOME}/.claude}/projects
+        target: /data/claude/projects
+        read_only: true
+      - type: bind
+        source: ${HOST_CODEX_DIR:-${HOME}/.codex}/sessions
+        target: /data/codex/sessions
+        read_only: true
     depends_on:
       database:
         condition: service_healthy

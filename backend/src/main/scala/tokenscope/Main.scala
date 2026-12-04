@@ -2,8 +2,10 @@ package tokenscope
 
 import tokenscope.api.ApiRoutes
 import tokenscope.application.catalog.CatalogSeeder
+import tokenscope.application.service.ImportService
 import tokenscope.domain.error.AppError
 import tokenscope.infrastructure.config.{AppConfig, StorageMode}
+import tokenscope.infrastructure.ingest.LocalSessionScanner
 import tokenscope.infrastructure.persistence.postgres.{Database, Migrations}
 import zio.*
 import zio.http.Server
@@ -15,9 +17,10 @@ object Main extends ZIOAppDefault:
   private def start(config: AppConfig): ZIO[Any, Throwable, Nothing] =
     val server =
       Server.defaultWith(_.binding(config.serverHost, config.serverPort).enableRequestStreaming)
+    val scanner = ZLayer.succeed(config.imports) >>> LocalSessionScanner.layer
     config.storage match
       case StorageMode.Memory =>
-        serve(config, "memory", ZIO.succeed(true)).provide(AppLayers.memory, server)
+        serve(config, "memory", ZIO.succeed(true)).provide(AppLayers.memory, scanner, server)
       case StorageMode.Postgres =>
         (for
           _ <- Migrations.migrate.mapError(startupError("Migration failed", _))
@@ -26,6 +29,7 @@ object Main extends ZIOAppDefault:
         yield running).provide(
           AppLayers.postgres.mapError(startupError("PostgreSQL startup failed", _)),
           ZLayer.succeed(config.postgres),
+          scanner,
           server
         )
 
@@ -34,13 +38,18 @@ object Main extends ZIOAppDefault:
       storage: String,
       ready: UIO[Boolean]
   ): ZIO[AppLayers.Live & Server, Throwable, Nothing] =
-    for
-      _ <- CatalogSeeder.seed.mapError(startupError("Catalogue initialization failed", _))
-      _ <- ZIO.logInfo(
-        s"TokenScope starting on ${config.serverHost}:${config.serverPort} (storage: $storage)"
-      )
-      running <- Server.serve(ApiRoutes.routes(storage, ready, config.corsAllowedOrigins))
-    yield running
+    ZIO.scoped {
+      for
+        _ <- CatalogSeeder.seed.mapError(startupError("Catalogue initialization failed", _))
+        _ <- ZIO.foreachDiscard(config.imports.interval)(interval =>
+          ZIO.serviceWithZIO[ImportService](_.runPeriodically(interval))
+        )
+        _ <- ZIO.logInfo(
+          s"TokenScope starting on ${config.serverHost}:${config.serverPort} (storage: $storage)"
+        )
+        running <- Server.serve(ApiRoutes.routes(storage, ready, config.corsAllowedOrigins))
+      yield running
+    }
 
   private def startupError(stage: String, error: AppError): IllegalStateException =
     IllegalStateException(s"$stage: $error")

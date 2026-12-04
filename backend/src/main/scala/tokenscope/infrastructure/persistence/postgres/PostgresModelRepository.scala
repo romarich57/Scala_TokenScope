@@ -2,8 +2,9 @@ package tokenscope.infrastructure.persistence.postgres
 
 import java.sql.PreparedStatement
 import java.time.Instant
-import tokenscope.application.repository.ModelRepository
+import tokenscope.application.repository.{FoundOrCreated, ModelRepository}
 import tokenscope.domain.error.AppError
+import tokenscope.domain.ingest.ImportedModel
 import tokenscope.domain.model.{Model, ModelId, ModelPricing, ProviderId}
 import zio.{IO, URLayer, ZIO, ZLayer}
 
@@ -49,6 +50,28 @@ final class PostgresModelRepository(database: Database) extends ModelRepository:
     database.transaction { connection =>
       SqlErrors.onWrite(SqlErrors.model(model)) {
         Jdbc.execute(connection, insert + " ON CONFLICT DO NOTHING")(bind(_, model)) == 1
+      }
+    }
+
+  def findOrCreate(
+      providerId: ProviderId,
+      identifier: String,
+      now: Instant
+  ): IO[AppError, FoundOrCreated[Model]] =
+    val candidate = ImportedModel.candidate(providerId, identifier, now)
+    database.transaction { connection =>
+      SqlErrors.onWrite(SqlErrors.model(candidate)) {
+        val created =
+          Jdbc.execute(connection, insert + " ON CONFLICT DO NOTHING")(bind(_, candidate)) == 1
+        // Uniqueness belongs to PostgreSQL; an existing model keeps its configured prices.
+        val stored = Jdbc.query(
+          connection,
+          "SELECT * FROM models WHERE provider_id = ? AND model_identifier = ?"
+        ) { statement =>
+          statement.setObject(1, providerId.value)
+          statement.setString(2, identifier)
+        }(Jdbc.inserted(_)(RowMappers.model))
+        FoundOrCreated(stored, created)
       }
     }
 

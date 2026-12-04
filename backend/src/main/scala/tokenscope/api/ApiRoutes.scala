@@ -9,7 +9,7 @@ import zio.schema.codec.JsonCodec
 
 object ApiRoutes:
   type Services = RequestService & StatsService & ProjectService & ProviderService & ModelService &
-    DemoService
+    DemoService & ImportService
 
   def routes(
       storage: String,
@@ -35,7 +35,7 @@ object ApiRoutes:
     )
     val api =
       RequestEndpoints.routes ++ CsvEndpoints.routes ++ StatsEndpoints.routes ++ ProjectEndpoints.routes ++
-        ProviderEndpoints.routes ++ ModelEndpoints.routes ++ DemoEndpoints.routes ++
+        ProviderEndpoints.routes ++ ModelEndpoints.routes ++ DemoEndpoints.routes ++ ImportEndpoints.routes ++
         HealthEndpoints.routes ++ HealthEndpoints.readiness(storage, ready) ++ ApiDocs.routes
     (api
       .handleErrorCauseZIO(ApiErrors.unexpected)

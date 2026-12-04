@@ -1,8 +1,9 @@
 package tokenscope.infrastructure.persistence.memory
 
 import java.time.Instant
-import tokenscope.application.repository.ModelRepository
+import tokenscope.application.repository.{FoundOrCreated, ModelRepository}
 import tokenscope.domain.error.AppError
+import tokenscope.domain.ingest.ImportedModel
 import tokenscope.domain.model.{Model, ModelId, ModelPricing, ProviderId}
 import zio.{IO, Ref, UIO, URLayer, ZLayer}
 
@@ -48,6 +49,23 @@ final class InMemoryModelRepository(state: Ref[Store]) extends ModelRepository:
     StoreWrites.atomic(state) { store =>
       if exists(store, model) then Right((false, store))
       else add(store, model).map(next => (true, next))
+    }
+
+  def findOrCreate(
+      providerId: ProviderId,
+      identifier: String,
+      now: Instant
+  ): IO[AppError, FoundOrCreated[Model]] =
+    StoreWrites.atomic(state) { store =>
+      store.models.valuesIterator.find(row =>
+        row.providerId == providerId && row.modelIdentifier == identifier
+      ) match
+        case Some(existing) => Right((FoundOrCreated(existing, false), store))
+        case None           =>
+          val candidate = ImportedModel.candidate(providerId, identifier, now)
+          if store.models.contains(candidate.id) then
+            throw IllegalStateException("Model UUID collision")
+          add(store, candidate).map(next => (FoundOrCreated(candidate, true), next))
     }
 
   private def exists(store: Store, model: Model): Boolean =

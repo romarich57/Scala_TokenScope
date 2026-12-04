@@ -1,8 +1,11 @@
 package tokenscope.infrastructure.persistence.postgres
 
 import java.sql.PreparedStatement
-import tokenscope.application.repository.ProjectRepository
+import java.time.Instant
+import scala.annotation.tailrec
+import tokenscope.application.repository.{FoundOrCreated, ProjectRepository}
 import tokenscope.domain.error.AppError
+import tokenscope.domain.ingest.ImportedProject
 import tokenscope.domain.model.{Project, ProjectId}
 import zio.{IO, URLayer, ZLayer}
 
@@ -37,6 +40,32 @@ final class PostgresProjectRepository(database: Database) extends ProjectReposit
     database.transaction(connection =>
       Jdbc.execute(connection, insert + " ON CONFLICT DO NOTHING")(bind(_, project)) == 1
     )
+
+  def findOrCreateByPath(
+      path: String,
+      name: String,
+      now: Instant
+  ): IO[AppError, FoundOrCreated[Project]] =
+    database.transaction { connection =>
+      @tailrec def trySlug(attempt: Int): FoundOrCreated[Project] =
+        val candidate = ImportedProject.candidate(path, name, now, attempt)
+        val created =
+          Jdbc.execute(connection, insert + " ON CONFLICT DO NOTHING")(bind(_, candidate)) == 1
+        // A separate statement at READ COMMITTED can see a competing transaction's winning row.
+        val selected = Jdbc.query(connection, "SELECT * FROM projects WHERE local_path = ?")(
+          _.setString(1, path)
+        )(Jdbc.first(_)(RowMappers.project))
+        selected match
+          case Some(project) => FoundOrCreated(project, created)
+          case None          =>
+            val idExists = Jdbc.query(connection, "SELECT 1 FROM projects WHERE id = ?")(
+              _.setObject(1, candidate.id.value)
+            )(_.next())
+            if idExists then throw IllegalStateException("Project UUID collision")
+            // Only the slug can have collided; its next suffix is allocated in this same transaction.
+            trySlug(Math.incrementExact(attempt))
+      trySlug(1)
+    }
 
   private def bind(statement: PreparedStatement, project: Project): Unit =
     statement.setObject(1, project.id.value)
