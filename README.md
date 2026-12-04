@@ -41,7 +41,7 @@ Utilisez ces réglages si le port 8080 est occupé ou si vous voulez essayer l'a
 ```bash
 export BACKEND_PORT=18080
 SESSIONS_DIR="$(mktemp -d /tmp/tokenscope-sessions.XXXXXX)"
-export COMPOSE_PROJECT_NAME="tokenscope-$(basename "$SESSIONS_DIR" | tr '[:upper:]' '[:lower:]')"
+export COMPOSE_PROJECT_NAME="$(basename "$SESSIONS_DIR" | tr '[:upper:].' '[:lower:]-')"
 export HOST_CLAUDE_DIR="$SESSIONS_DIR/claude"
 export HOST_CODEX_DIR="$SESSIONS_DIR/codex"
 mkdir -p "$HOST_CLAUDE_DIR/projects" "$HOST_CODEX_DIR/sessions"
@@ -155,7 +155,7 @@ Deux insertions ne doivent ni se perdre ni créer un doublon. En mémoire, [le r
 
 | Tests PRD | Ce qu'ils vérifient | Fichier |
 |---|---|---|
-| A, C, D, F en mémoire | 1 000 insertions ; doublon ; deux mises à jour concurrentes ; suppression contre modification | [RequestConcurrencySpec](backend/src/test/scala/tokenscope/infrastructure/persistence/memory/RequestConcurrencySpec.scala) |
+| A, C, D, F en mémoire | 1 000 insertions ; doublon ; mises à jour concurrentes à version égale ; suppression contre modification | [RequestConcurrencySpec](backend/src/test/scala/tokenscope/infrastructure/persistence/memory/RequestConcurrencySpec.scala) |
 | B, C, D, F sur PostgreSQL | Les mêmes invariants avec de vraies transactions et un parallélisme borné pour B | [PostgresConcurrency](backend/integration-tests/src/test/scala/tokenscope/infrastructure/persistence/postgres/PostgresConcurrency.scala) |
 | E | Cohérence des agrégats pendant les insertions | [StatsServiceSpec](backend/src/test/scala/tokenscope/application/service/StatsServiceSpec.scala) |
 | G, H sur les deux stockages | Refus d'un deuxième import simultané et même projet pour 50 appels concurrents sur un chemin | [Contrat d'import](backend/src/test/scala/tokenscope/application/ingest/ImportServiceContract.scala), [contrat des repositories](backend/src/test/scala/tokenscope/application/repository/ImportRepositoryContract.scala) |
