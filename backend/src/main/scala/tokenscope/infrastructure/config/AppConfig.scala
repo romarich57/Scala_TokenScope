@@ -16,12 +16,14 @@ final case class AppConfig(
     serverPort: Int,
     storage: StorageMode,
     corsAllowedOrigins: Set[String] = AppConfig.DefaultCorsAllowedOrigins,
-    postgres: PostgresConfig = PostgresConfig()
+    postgres: PostgresConfig = PostgresConfig(),
+    serverHost: String = AppConfig.DefaultHost
 )
 
 object AppConfig:
 
   val DefaultPort: Int = 8080
+  val DefaultHost: String = "127.0.0.1"
   val DefaultStorage: StorageMode = StorageMode.Postgres
   val DefaultCorsAllowedOrigins: Set[String] = Set("http://localhost:3000", "http://localhost:5173")
 
@@ -34,13 +36,19 @@ object AppConfig:
     val storage = parseStorage(lookup("STORAGE"))
     val origins = parseOrigins(lookup("CORS_ALLOWED_ORIGINS"))
     val postgres = PostgresConfig.fromEnv(lookup)
-    (port, storage, origins, postgres) match
-      case (Right(p), Right(s), Right(o), Right(db)) => Right(AppConfig(p, s, o, db))
-      case _                                         =>
+    val host = parseHost(lookup("SERVER_HOST"))
+    (port, storage, origins, postgres, host) match
+      case (Right(p), Right(s), Right(o), Right(db), Right(h)) => Right(AppConfig(p, s, o, db, h))
+      case _                                                   =>
         Left(
           port.left.toSeq.toList ++ storage.left.toSeq.toList ++ origins.left.toSeq.toList ++
-            postgres.left.toSeq.toList.flatten
+            postgres.left.toSeq.toList.flatten ++ host.left.toSeq.toList
         )
+
+  private def parseHost(raw: Option[String]): Either[String, String] =
+    nonBlank(raw).getOrElse(DefaultHost) match
+      case value @ ("127.0.0.1" | "0.0.0.0") => Right(value)
+      case _                                 => Left("SERVER_HOST must be '127.0.0.1' or '0.0.0.0'")
 
   private def parsePort(raw: Option[String]): Either[String, Int] =
     nonBlank(raw) match

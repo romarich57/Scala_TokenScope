@@ -24,7 +24,7 @@ Documents de référence :
 - **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV et le chargement explicite de la démonstration, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`. L'import local reste à implémenter.
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : suite de contrat, tests de concurrence, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
-- **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`.
+- **Docker :** `docker-compose.yml` lance PostgreSQL et le backend issu de `backend/Dockerfile`. La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande.
 - **Branches :** `main` et `dev` (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
@@ -41,7 +41,7 @@ Créer les dossiers au fur et à mesure des besoins, jamais vides. Toute nouvell
 
 ### 1.4 Configuration, migrations, tests et documentation
 
-- Configuration : uniquement par variables d'environnement, documentées dans `backend/README.md` et, lors de sa création, dans `.env.example` (PRD §15.3). Aucun secret versionné.
+- Configuration : uniquement par variables d'environnement, documentées dans `backend/README.md` et `.env.example` (PRD §15.3). Aucun secret versionné.
 - Migrations : Flyway, appliquées automatiquement au démarrage en mode `postgres`. Ne jamais modifier une migration déjà appliquée : en ajouter une nouvelle.
 - Tests : ZIO Test. `sbt test` ne doit dépendre ni de Docker ni de PostgreSQL. Les tests PostgreSQL vivent dans le sous-projet sbt `it`, dossier `backend/integration-tests/`. L'arborescence des tests reproduit celle du code testé.
 - Documentation : `docs/PRD.md` (référence fonctionnelle), `docs/architecture.md` (organisation), les `README.md` (installation et utilisation), Swagger exposé sur `/docs`. Mettre à jour la documentation concernée dans la même modification que le code.
@@ -58,9 +58,10 @@ Les commandes backend marquées ✅ ont été exécutées avec succès le 4 déc
 | Tests d'intégration PostgreSQL ✅ | `cd backend && sbt it/test` (Docker requis) |
 | Vérifier le formatage backend ✅ | `cd backend && sbt scalafmtCheckAll scalafmtSbtCheck` |
 | Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt` |
+| Assembler le JAR autonome ✅ | `cd backend && sbt assembly` |
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |
 | Vérification frontend | `cd frontend && npm run lint && npx tsc --noEmit && npm run build` |
-| Application complète | `docker compose up --build` |
+| Backend et PostgreSQL dans Docker ✅ | `docker compose up --build` (frontend à venir) |
 
 Avant de modifier le code, inspecter l'arborescence, les fichiers de configuration, les dépendances, les tests et les conventions déjà présents. Respecter les décisions documentées. Mettre à jour cette section dès que la structure réelle diverge de la cible ou évolue.
 

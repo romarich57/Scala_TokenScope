@@ -41,9 +41,9 @@ Principe directeur : **toute la logique métier vit dans le backend**, dans `dom
 │   └── architecture.md  Ce document
 ├── backend/             API REST Scala (détail en §3)
 ├── frontend/            Application React (détail en §4)
-├── scripts/             (à venir) chargement des données de démonstration
-├── docker-compose.yml   (à venir) lancement complet : base + backend + frontend
-└── .env.example         (à venir) variables d'environnement documentées
+├── scripts/             chargement des données de démonstration via l'API
+├── docker-compose.yml   lancement de PostgreSQL et du backend (frontend à venir)
+└── .env.example         variables d'environnement documentées
 ```
 
 ## 3. Backend

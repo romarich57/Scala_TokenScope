@@ -7,6 +7,16 @@ object AppConfigSpec extends ZIOSpecDefault:
   private def env(pairs: (String, String)*): String => Option[String] = pairs.toMap.get
 
   def spec = suite("AppConfig.fromEnv")(
+    test("binds to loopback by default and allows the container's internal bind explicitly") {
+      assertTrue(
+        AppConfig.fromEnv(env()).map(_.serverHost) == Right("127.0.0.1"),
+        AppConfig.fromEnv(env("SERVER_HOST" -> "0.0.0.0")).map(_.serverHost) == Right("0.0.0.0"),
+        AppConfig
+          .fromEnv(env("SERVER_HOST" -> "invalid", "DB_PORT" -> "65536"))
+          .left
+          .map(_.size) == Left(2)
+      )
+    },
     test("reads PostgreSQL settings without exposing the configured password in text") {
       val password = " a test-only password "
       val result = AppConfig.fromEnv(

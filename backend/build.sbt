@@ -38,6 +38,17 @@ lazy val root = project
       "org.flywaydb" % "flyway-database-postgresql" % flywayVersion
     ),
     commonTestSettings,
+    assembly / mainClass := Some("tokenscope.Main"),
+    assembly / assemblyJarName := "tokenscope.jar",
+    assembly / assemblyMergeStrategy := {
+      // Flyway and JDBC discover their providers from the combined service descriptors.
+      case PathList("META-INF", "services", _ @_*) => MergeStrategy.concat
+      case PathList("META-INF", _ @_*)             => MergeStrategy.discard
+      // The executable runs on the classpath, so dependency module descriptors do not apply.
+      case "module-info.class" => MergeStrategy.discard
+      case "reference.conf"    => MergeStrategy.concat
+      case path                => (assembly / assemblyMergeStrategy).value(path)
+    },
     // Forked run so that Ctrl+C stops the server cleanly without killing sbt.
     run / fork := true,
     run / connectInput := true

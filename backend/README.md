@@ -41,6 +41,7 @@ Chaque couche contient un `README.md` qui décrit son rôle et ses interdits.
 | Choisir le port | `SERVER_PORT=18080 STORAGE=memory sbt run` |
 | Tests unitaires, de concurrence et d'API en mémoire | `sbt test` |
 | Tests d'intégration sur PostgreSQL 18 | `sbt it/test` |
+| Assembler le JAR autonome | `sbt assembly` → `target/scala-3.10.1/tokenscope.jar` |
 | Vérification complète du backend mémoire | `sbt -batch clean compile test scalafmtCheckAll scalafmtSbtCheck` |
 | Vérifier le formatage | `sbt scalafmtCheckAll scalafmtSbtCheck` |
 | Formater | `sbt scalafmtAll scalafmtSbt` |
@@ -61,6 +62,8 @@ curl -fsS -X POST http://localhost:8080/api/v1/demo/load
 
 Le catalogue initial est chargé au démarrage. Les données mémoire, dont celles de démonstration, sont perdues à l'arrêt du serveur. En mode PostgreSQL, les migrations sont appliquées automatiquement et les données restent dans la base après un redémarrage. `/health/ready` vérifie la connexion en mode PostgreSQL.
 
+Depuis la racine, `docker compose up --build -d` démarre PostgreSQL et le JAR sur le réseau interne de Compose. Pour charger la démo, exécuter `./scripts/seed-demo.sh`. Le script utilise la variable d'environnement `BACKEND_PORT` ou 8080 par défaut ; si le port est défini uniquement dans `.env`, passer aussi ce port au script.
+
 Le coût en base utilise `NUMERIC(35,12)`, au lieu de la précision initiale du [PRD §9.4](../docs/PRD.md#94-table-ai_requests). Ce format couvre les coûts calculables pour toutes les quantités de tokens et tous les tarifs autorisés.
 
 ## Variables d'environnement
@@ -68,6 +71,8 @@ Le coût en base utilise `NUMERIC(35,12)`, au lieu de la précision initiale du 
 | Variable | Valeurs | Défaut |
 |---|---|---|
 | `SERVER_PORT` | 1 à 65535 | `8080` |
+| `SERVER_HOST` | `127.0.0.1` ou `0.0.0.0` (écoute interne du conteneur) | `127.0.0.1` |
+| `BACKEND_PORT` | Port hôte pour Compose et le script de démonstration | `8080` |
 | `STORAGE` | `memory` ou `postgres` | `postgres` |
 | `CORS_ALLOWED_ORIGINS` | Origines HTTP(S) séparées par une virgule | `http://localhost:3000,http://localhost:5173` |
 | `DB_HOST`, `DB_PORT` | Hôte et port de PostgreSQL | `localhost`, `5432` |

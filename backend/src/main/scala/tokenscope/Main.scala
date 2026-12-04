@@ -14,7 +14,7 @@ object Main extends ZIOAppDefault:
 
   private def start(config: AppConfig): ZIO[Any, Throwable, Nothing] =
     val server =
-      Server.defaultWith(_.binding("127.0.0.1", config.serverPort).enableRequestStreaming)
+      Server.defaultWith(_.binding(config.serverHost, config.serverPort).enableRequestStreaming)
     config.storage match
       case StorageMode.Memory =>
         serve(config, "memory", ZIO.succeed(true)).provide(AppLayers.memory, server)
@@ -36,7 +36,9 @@ object Main extends ZIOAppDefault:
   ): ZIO[AppLayers.Live & Server, Throwable, Nothing] =
     for
       _ <- CatalogSeeder.seed.mapError(startupError("Catalogue initialization failed", _))
-      _ <- ZIO.logInfo(s"TokenScope starting on 127.0.0.1:${config.serverPort} (storage: $storage)")
+      _ <- ZIO.logInfo(
+        s"TokenScope starting on ${config.serverHost}:${config.serverPort} (storage: $storage)"
+      )
       running <- Server.serve(ApiRoutes.routes(storage, ready, config.corsAllowedOrigins))
     yield running
 
