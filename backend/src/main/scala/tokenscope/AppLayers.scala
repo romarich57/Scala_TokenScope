@@ -4,8 +4,11 @@ import tokenscope.api.ApiRoutes
 import tokenscope.application.demo.DemoService
 import tokenscope.application.repository.*
 import tokenscope.application.service.*
+import tokenscope.domain.error.AppError
+import tokenscope.infrastructure.config.PostgresConfig
 import tokenscope.infrastructure.persistence.memory.*
-import zio.{ULayer, ZLayer}
+import tokenscope.infrastructure.persistence.postgres.*
+import zio.{ULayer, URLayer, ZLayer}
 
 object AppLayers:
   type Repositories = ProviderRepository & ModelRepository & ProjectRepository & AIRequestRepository
@@ -21,3 +24,10 @@ object AppLayers:
       ProviderService.layer ++ ModelService.layer ++ DemoService.layer
 
   val memory: ULayer[Live] = memoryRepositories >+> services
+
+  val postgresRepositories: URLayer[Database, Repositories] =
+    PostgresProviderRepository.layer ++ PostgresModelRepository.layer ++
+      PostgresProjectRepository.layer ++ PostgresAIRequestRepository.layer
+
+  val postgres: ZLayer[PostgresConfig, AppError, Database & Live] =
+    Database.layer >+> (postgresRepositories >+> services)

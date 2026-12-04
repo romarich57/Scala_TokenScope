@@ -1,6 +1,7 @@
 // Versions are pinned on purpose (PRD §8.2): every machine resolves the same build.
 val zioVersion = "2.1.27"
 val zioHttpVersion = "3.12.0"
+val flywayVersion = "13.13.0"
 
 ThisBuild / scalaVersion := "3.10.1"
 ThisBuild / organization := "tokenscope"
@@ -30,7 +31,11 @@ lazy val root = project
     name := "tokenscope",
     libraryDependencies ++= Seq(
       "dev.zio" %% "zio" % zioVersion,
-      "dev.zio" %% "zio-http" % zioHttpVersion
+      "dev.zio" %% "zio-http" % zioHttpVersion,
+      "org.postgresql" % "postgresql" % "42.7.15",
+      "com.zaxxer" % "HikariCP" % "7.1.0",
+      "org.flywaydb" % "flyway-core" % flywayVersion,
+      "org.flywaydb" % "flyway-database-postgresql" % flywayVersion
     ),
     commonTestSettings,
     // Forked run so that Ctrl+C stops the server cleanly without killing sbt.
@@ -46,5 +51,6 @@ lazy val it = project
   .settings(
     name := "tokenscope-it",
     publish / skip := true,
+    libraryDependencies += "com.dimafeng" %% "testcontainers-scala-postgresql" % "0.44.1" % Test,
     commonTestSettings
   )

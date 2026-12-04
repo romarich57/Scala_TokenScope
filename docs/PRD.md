@@ -1490,7 +1490,9 @@ Une contrainte `CHECK` garantit que `input_price_per_million` et `output_price_p
 | updated_at | TIMESTAMPTZ | Non nul |
 | version | BIGINT | Non nul, initialisé à 1 |
 
-La table ne stocke pas directement le total des tokens, car celui-ci peut être calculé à partir des tokens d'entrée et de sortie.
+**Écart d'implémentation validé :** la migration utilise `NUMERIC(35,12)` pour `cost_usd` au lieu de `NUMERIC(30,12)`. Avec un total de tokens borné par `Long.MaxValue` et un tarif par million inférieur à 10 milliards de dollars, le coût peut atteindre 23 chiffres avant la virgule. Les 12 décimales, l'arrondi et le contrat JSON ne changent pas.
+
+La table ne stocke pas directement le total des tokens, car celui-ci peut être calculé en additionnant les quatre compteurs.
 
 Elle ne contient pas non plus de clé étrangère vers le fournisseur, puisque celui-ci est accessible via le modèle.
 

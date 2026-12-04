@@ -30,15 +30,17 @@ Chaque couche contient un `README.md` qui décrit son rôle et ses interdits.
 
 - JDK 21 ou plus récent
 - sbt 1.13 (installé par exemple avec `brew install sbt` ; le lanceur télécharge la version fixée dans `project/build.properties`)
-- Aucun Docker requis en mode mémoire. Le mode PostgreSQL et ses tests d'intégration sont à venir.
+- Aucun Docker requis en mode mémoire. Pour le stockage PostgreSQL, une base accessible est nécessaire. Docker est requis pour les tests d'intégration avec Testcontainers.
 
 ## Commandes
 
 | Objectif | Commande |
 |---|---|
 | Lancer l'API en mémoire, sans base | `STORAGE=memory sbt run` |
+| Lancer l'API avec une base PostgreSQL existante | `STORAGE=postgres sbt run` |
 | Choisir le port | `SERVER_PORT=18080 STORAGE=memory sbt run` |
 | Tests unitaires, de concurrence et d'API en mémoire | `sbt test` |
+| Tests d'intégration sur PostgreSQL 18 | `sbt it/test` |
 | Vérification complète du backend mémoire | `sbt -batch clean compile test scalafmtCheckAll scalafmtSbtCheck` |
 | Vérifier le formatage | `sbt scalafmtCheckAll scalafmtSbtCheck` |
 | Formater | `sbt scalafmtAll scalafmtSbt` |
@@ -57,14 +59,20 @@ La démonstration est chargée uniquement sur demande :
 curl -fsS -X POST http://localhost:8080/api/v1/demo/load
 ```
 
-Le catalogue initial est chargé au démarrage. Les données mémoire, dont celles de démonstration, sont perdues à l'arrêt du serveur.
+Le catalogue initial est chargé au démarrage. Les données mémoire, dont celles de démonstration, sont perdues à l'arrêt du serveur. En mode PostgreSQL, les migrations sont appliquées automatiquement et les données restent dans la base après un redémarrage. `/health/ready` vérifie la connexion en mode PostgreSQL.
+
+Le coût en base utilise `NUMERIC(35,12)`, au lieu de la précision initiale du [PRD §9.4](../docs/PRD.md#94-table-ai_requests). Ce format couvre les coûts calculables pour toutes les quantités de tokens et tous les tarifs autorisés.
 
 ## Variables d'environnement
 
 | Variable | Valeurs | Défaut |
 |---|---|---|
 | `SERVER_PORT` | 1 à 65535 | `8080` |
-| `STORAGE` | `memory` (disponible) ou `postgres` (à venir) | `postgres` |
+| `STORAGE` | `memory` ou `postgres` | `postgres` |
 | `CORS_ALLOWED_ORIGINS` | Origines HTTP(S) séparées par une virgule | `http://localhost:3000,http://localhost:5173` |
+| `DB_HOST`, `DB_PORT` | Hôte et port de PostgreSQL | `localhost`, `5432` |
+| `POSTGRES_DB`, `POSTGRES_USER` | Base et utilisateur PostgreSQL | `tokenscope`, `tokenscope` |
+| `POSTGRES_PASSWORD` | Mot de passe PostgreSQL | `tokenscope_local` (local uniquement) |
+| `DB_POOL_SIZE` | Nombre maximal de connexions (1 à 50) | `10` |
 
 Une valeur invalide empêche le démarrage, avec un message qui liste toutes les erreurs.

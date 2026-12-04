@@ -7,6 +7,32 @@ object AppConfigSpec extends ZIOSpecDefault:
   private def env(pairs: (String, String)*): String => Option[String] = pairs.toMap.get
 
   def spec = suite("AppConfig.fromEnv")(
+    test("reads PostgreSQL settings without exposing the configured password in text") {
+      val password = " a test-only password "
+      val result = AppConfig.fromEnv(
+        env(
+          "DB_HOST" -> "database",
+          "DB_PORT" -> "55432",
+          "POSTGRES_DB" -> "example",
+          "POSTGRES_USER" -> "tester",
+          "POSTGRES_PASSWORD" -> password,
+          "DB_POOL_SIZE" -> "50"
+        )
+      )
+      assertTrue(
+        result.map(_.postgres) == Right(
+          PostgresConfig("database", 55432, "example", "tester", password, 50)
+        ),
+        !result.toString.contains(password)
+      )
+    },
+    test(
+      "accumulates pool and database port validation failures with server configuration failures"
+    ) {
+      val result =
+        AppConfig.fromEnv(env("SERVER_PORT" -> "invalid", "DB_PORT" -> "0", "DB_POOL_SIZE" -> "51"))
+      assertTrue(result.left.map(_.size) == Left(3))
+    },
     test("uses defaults when nothing is set") {
       assertTrue(AppConfig.fromEnv(env()) == Right(AppConfig(8080, StorageMode.Postgres)))
     },

@@ -2,7 +2,9 @@ package tokenscope
 
 import tokenscope.api.ApiRoutes
 import tokenscope.application.catalog.CatalogSeeder
+import tokenscope.domain.error.AppError
 import tokenscope.infrastructure.config.{AppConfig, StorageMode}
+import tokenscope.infrastructure.persistence.postgres.{Database, Migrations}
 import zio.*
 import zio.http.Server
 
@@ -11,21 +13,32 @@ object Main extends ZIOAppDefault:
     ZIO.serviceWithZIO[AppConfig](start).provide(AppConfig.layer)
 
   private def start(config: AppConfig): ZIO[Any, Throwable, Nothing] =
+    val server =
+      Server.defaultWith(_.binding("127.0.0.1", config.serverPort).enableRequestStreaming)
     config.storage match
-      case StorageMode.Postgres =>
-        ZIO.fail(
-          IllegalStateException("PostgreSQL storage is implemented in lot 6; use STORAGE=memory")
-        )
       case StorageMode.Memory =>
-        val routes = ApiRoutes.routes("memory", ZIO.succeed(true), config.corsAllowedOrigins)
-        val server =
-          Server.defaultWith(_.binding("127.0.0.1", config.serverPort).enableRequestStreaming)
+        serve(config, "memory", ZIO.succeed(true)).provide(AppLayers.memory, server)
+      case StorageMode.Postgres =>
         (for
-          _ <- CatalogSeeder.seed.mapError(error =>
-            IllegalStateException(s"Catalogue initialization failed: $error")
-          )
-          _ <- ZIO.logInfo(
-            s"TokenScope starting on 127.0.0.1:${config.serverPort} (storage: memory)"
-          )
-          running <- Server.serve(routes)
-        yield running).provide(AppLayers.memory, server)
+          _ <- Migrations.migrate.mapError(startupError("Migration failed", _))
+          database <- ZIO.service[Database]
+          running <- serve(config, "postgres", database.ready)
+        yield running).provide(
+          AppLayers.postgres.mapError(startupError("PostgreSQL startup failed", _)),
+          ZLayer.succeed(config.postgres),
+          server
+        )
+
+  private def serve(
+      config: AppConfig,
+      storage: String,
+      ready: UIO[Boolean]
+  ): ZIO[AppLayers.Live & Server, Throwable, Nothing] =
+    for
+      _ <- CatalogSeeder.seed.mapError(startupError("Catalogue initialization failed", _))
+      _ <- ZIO.logInfo(s"TokenScope starting on 127.0.0.1:${config.serverPort} (storage: $storage)")
+      running <- Server.serve(ApiRoutes.routes(storage, ready, config.corsAllowedOrigins))
+    yield running
+
+  private def startupError(stage: String, error: AppError): IllegalStateException =
+    IllegalStateException(s"$stage: $error")

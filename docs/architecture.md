@@ -103,7 +103,7 @@ Chaque dossier de couche contient un `README.md` qui détaille son organisation 
 - `domain` ne dépend de rien.
 - `application` dépend uniquement de `domain`.
 - `infrastructure` et `api` dépendent d'`application` et de `domain`, **jamais l'une de l'autre**.
-- `Main` choisit le stockage (`STORAGE`) et `AppLayers` assemble les implémentations. Seul le mode mémoire est disponible à ce stade.
+- `Main` choisit le stockage (`STORAGE`) et `AppLayers` assemble les implémentations. En mode PostgreSQL, Flyway applique les migrations avant l'amorçage du catalogue, puis le serveur démarre.
 
 Ce sens unique permet de tester le métier sans base ni serveur, et de remplacer PostgreSQL par la mémoire sans toucher à une ligne de métier. Vérification rapide : un `import tokenscope.infrastructure` ou `import zio.http` dans `domain/` ou `application/` est une erreur d'architecture.
 

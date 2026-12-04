@@ -15,7 +15,8 @@ enum StorageMode:
 final case class AppConfig(
     serverPort: Int,
     storage: StorageMode,
-    corsAllowedOrigins: Set[String] = AppConfig.DefaultCorsAllowedOrigins
+    corsAllowedOrigins: Set[String] = AppConfig.DefaultCorsAllowedOrigins,
+    postgres: PostgresConfig = PostgresConfig()
 )
 
 object AppConfig:
@@ -32,10 +33,14 @@ object AppConfig:
     val port = parsePort(lookup("SERVER_PORT"))
     val storage = parseStorage(lookup("STORAGE"))
     val origins = parseOrigins(lookup("CORS_ALLOWED_ORIGINS"))
-    (port, storage, origins) match
-      case (Right(p), Right(s), Right(o)) => Right(AppConfig(p, s, o))
-      case _                              =>
-        Left(port.left.toSeq.toList ++ storage.left.toSeq.toList ++ origins.left.toSeq.toList)
+    val postgres = PostgresConfig.fromEnv(lookup)
+    (port, storage, origins, postgres) match
+      case (Right(p), Right(s), Right(o), Right(db)) => Right(AppConfig(p, s, o, db))
+      case _                                         =>
+        Left(
+          port.left.toSeq.toList ++ storage.left.toSeq.toList ++ origins.left.toSeq.toList ++
+            postgres.left.toSeq.toList.flatten
+        )
 
   private def parsePort(raw: Option[String]): Either[String, Int] =
     nonBlank(raw) match

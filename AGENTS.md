@@ -21,10 +21,10 @@ Documents de référence :
 
 ### 1.2 État actuel (au 4 décembre 2026)
 
-- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mode mémoire, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV et le chargement explicite de la démonstration, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`. Le mode PostgreSQL et l'import local restent à implémenter.
-- **Sous-projet `it`** (dossier `backend/integration-tests/`) : déclaré dans `build.sbt`, sans test pour l'instant.
+- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV et le chargement explicite de la démonstration, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`. L'import local reste à implémenter.
+- **Sous-projet `it`** (dossier `backend/integration-tests/`) : suite de contrat, tests de concurrence, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
-- **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`, migrations.
+- **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`.
 - **Branches :** `main` et `dev` (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
@@ -36,7 +36,7 @@ Créer les dossiers au fur et à mesure des besoins, jamais vides. Toute nouvell
 
 ### 1.3 Points d'entrée
 
-- Backend : `backend/src/main/scala/tokenscope/Main.scala` charge la configuration, assemble les couches via `AppLayers` et démarre le serveur sur `SERVER_PORT` (8080 par défaut). Utiliser `STORAGE=memory` : le mode `postgres` est prévu mais refuse encore de démarrer.
+- Backend : `backend/src/main/scala/tokenscope/Main.scala` charge la configuration et choisit le stockage via `AppLayers`. En mode PostgreSQL, il applique les migrations avant de démarrer le serveur sur `SERVER_PORT` (8080 par défaut).
 - Frontend : `frontend/src/main.tsx` (Vite), une fois le projet initialisé. En développement, le proxy Vite redirige `/api` vers le backend (`localhost:8080` par défaut).
 
 ### 1.4 Configuration, migrations, tests et documentation
@@ -55,7 +55,7 @@ Les commandes backend marquées ✅ ont été exécutées avec succès le 4 déc
 | Compiler le backend ✅ | `cd backend && sbt compile` |
 | Lancer l'API sans Docker ✅ | `cd backend && STORAGE=memory sbt run` (port : `SERVER_PORT`, 8080 par défaut) |
 | Tests unitaires et de concurrence ✅ | `cd backend && sbt test` |
-| Tests d'intégration PostgreSQL ✅ (aucun test pour l'instant) | `cd backend && sbt it/test` (nécessitera Docker) |
+| Tests d'intégration PostgreSQL ✅ | `cd backend && sbt it/test` (Docker requis) |
 | Vérifier le formatage backend ✅ | `cd backend && sbt scalafmtCheckAll scalafmtSbtCheck` |
 | Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt` |
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |

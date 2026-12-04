@@ -6,7 +6,7 @@ TokenScope centralise les consommations de modèles d'IA (OpenAI, Anthropic, mod
 
 Projet universitaire de programmation fonctionnelle en Scala.
 
-> **État du projet :** l'API en mémoire gère les consommations, le catalogue, les projets et les statistiques. Elle propose un export CSV et des données de démonstration à charger sur demande. PostgreSQL, l'import local et le frontend restent à réaliser. Ce README sera complété selon le [PRD §19](docs/PRD.md#19-readme-attendu).
+> **État du projet :** l'API gère en mémoire ou sur PostgreSQL les consommations, le catalogue, les projets et les statistiques. Elle propose un export CSV et des données de démonstration à charger sur demande. L'import local et le frontend restent à réaliser. Ce README sera complété selon le [PRD §19](docs/PRD.md#19-readme-attendu).
 
 ## Organisation du repository
 
@@ -39,4 +39,4 @@ sbt test                   # tests unitaires, de concurrence et d'API en mémoir
 - Documentation interactive de l'API : <http://localhost:8080/docs>
 - Contrat OpenAPI : <http://localhost:8080/openapi.json>
 
-Le lancement complet avec PostgreSQL et le frontend (`docker compose up --build`) sera disponible prochainement.
+Pour utiliser une base PostgreSQL existante, voir [la configuration du backend](backend/README.md#variables-denvironnement). Le lancement par Docker Compose et le frontend sont encore à venir.
