@@ -4,58 +4,47 @@ Instructions permanentes pour les agents de développement travaillant sur ce re
 
 ## 1. Structure du projet
 
-### 1.1 État actuel du repository (au 4 décembre 2026)
+### 1.1 Lire d'abord
 
-Le backend sbt est initialisé ; le domaine métier, la persistance et le frontend ne sont pas encore écrits.
+**[docs/architecture.md](docs/architecture.md) est la référence de l'organisation du repository** : couches, sens des dépendances, rôle de chaque dossier, tableau « où mettre quoi ». Le lire avant toute modification. Chaque couche du backend contient aussi un `README.md` qui précise son contenu et ses interdits.
 
-| Fichier | Rôle |
+Documents de référence :
+
+| Document | Rôle |
 |---|---|
-| `backend/build.sbt` | Build sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27, ZIO HTTP 3.12.0 ; projets `root` et `it` |
-| `backend/src/main/scala/tokenscope/Main.scala` | Point d'entrée, assemble les `ZLayer` |
-| `backend/src/main/scala/tokenscope/infrastructure/config/AppConfig.scala` | Lecture validée de `SERVER_PORT` et `STORAGE` |
-| `backend/src/main/scala/tokenscope/api/` | `GET /health` (API `Endpoint`) et Swagger UI sur `/docs` |
-| `backend/.scalafmt.conf` | Formatage scalafmt 3.11.5, dialecte Scala 3 |
-| `.gitignore` | Exclusions des builds, dépendances, IDE et `.env` |
-| `PRD.md` | Spécification produit et technique de référence (version 1.1.0) |
-| `AGENTS.md` | Ce document |
+| `docs/PRD.md` | Spécification fonctionnelle et technique (version 1.1.0) |
+| `docs/architecture.md` | Organisation du code et règles de dépendances |
+| `AGENTS.md` (ce document) | Règles générales de développement |
+| `Scala.md` | Conventions Scala et programmation fonctionnelle (§7), à lire avant toute modification du backend |
 | `CLAUDE.md` | Point d'entrée Claude Code, qui importe `AGENTS.md` |
-| `Scala.md` | Conventions Scala et programmation fonctionnelle du backend (§7) |
-| `README.md` | Provisoire, à rédiger selon PRD §19 |
+| `README.md`, `backend/README.md`, `frontend/README.md` | Présentation et commandes, pour un lecteur humain |
 
-Branches existantes : `main` et `dev`, créée le 4 décembre 2026 (voir §8.1).
+### 1.2 État actuel (au 4 décembre 2026)
 
-### 1.2 Arborescence cible
+- **Backend :** squelette sbt fonctionnel (sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27, ZIO HTTP 3.12.0). Existent : `Main.scala`, `infrastructure/config/AppConfig.scala`, `api/HealthEndpoints.scala` (`GET /health`), `api/ApiDocs.scala` (Swagger sur `/docs`) et leurs tests. `domain/` et `application/` ne contiennent encore que leur README.
+- **Sous-projet `it`** (dossier `backend/integration-tests/`) : déclaré dans `build.sbt`, sans test pour l'instant.
+- **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
+- **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`, migrations.
+- **Branches :** `main` et `dev` (voir §8.1).
 
-Structure définie par le PRD (§16). Seuls `backend/`, `Main.scala`, `api/` et `infrastructure/config/` existent pour l'instant : créer le reste au fur et à mesure, sans créer de dossiers vides uniquement pour respecter ce schéma.
+Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
-| Chemin | Responsabilité |
-|---|---|
-| `backend/` | API REST Scala 3 / ZIO, cœur évalué du projet |
-| `backend/src/main/scala/tokenscope/domain/` | Entités, types métier, erreurs, validation, calcul des coûts, statistiques, analyse des journaux (`ingest/`). Code pur, sans dépendance à HTTP, à la base ni au système de fichiers |
-| `backend/src/main/scala/tokenscope/application/` | Services et cas d'utilisation (effets ZIO), interfaces (traits) des repositories |
-| `backend/src/main/scala/tokenscope/infrastructure/` | Repositories PostgreSQL (JDBC + HikariCP) et en mémoire (`Ref[Store]`), configuration, lecture des journaux locaux, clients IA éventuels |
-| `backend/src/main/scala/tokenscope/api/` | Endpoints ZIO HTTP (API `Endpoint`), DTO, codecs, conversion des erreurs en statuts HTTP, OpenAPI |
-| `backend/src/main/resources/db/migration/` | Migrations Flyway versionnées (`V1__create_tables.sql`, ...) |
-| `backend/src/test/scala/tokenscope/` | Tests unitaires, de concurrence et d'analyse des journaux (en mémoire) |
-| `backend/src/test/resources/fixtures/` | Journaux JSONL anonymisés pour les tests d'import |
-| `backend/it/` | Sous-projet sbt des tests d'intégration PostgreSQL (Testcontainers) |
-| `frontend/` | React + TypeScript + Vite : Dashboard et page Requests (P0) |
-| `scripts/` | Chargement des données de démonstration |
-| `docker-compose.yml`, `.env.example` | Exécution locale complète |
+- backend : `api → application → domain` et `infrastructure → application → domain`. `domain` ne dépend de rien ; `api` et `infrastructure` ne se connaissent pas ; seul `Main` assemble les `ZLayer` ;
+- frontend : `features → data, components, lib`. Seul `data/` appelle le backend, et `components` n'appelle jamais l'API ; aucun calcul de coût ni de statistique côté frontend.
 
-Sens des dépendances : `api → application → domain` et `infrastructure → application → domain`. `Main` assemble les `ZLayer`. Aucune autre dépendance n'est permise.
+Créer les dossiers au fur et à mesure des besoins, jamais vides. Toute nouvelle couche, tout nouveau dossier de premier niveau ou toute exception au sens des dépendances doit d'abord être validé, puis reporté dans `docs/architecture.md`.
 
 ### 1.3 Points d'entrée
 
-- Backend : `backend/src/main/scala/tokenscope/Main.scala`, une application ZIO qui charge la configuration, choisit l'implémentation de stockage (`STORAGE=memory|postgres`), applique les migrations en mode PostgreSQL et démarre le serveur sur le port 8080.
-- Frontend : `frontend/src/main.tsx` (Vite). En développement, le proxy Vite redirige `/api` vers `localhost:8080`.
+- Backend : `backend/src/main/scala/tokenscope/Main.scala`, une application ZIO qui charge la configuration, choisit l'implémentation de stockage (`STORAGE=memory|postgres`), applique les migrations en mode PostgreSQL et démarre le serveur sur `SERVER_PORT` (8080 par défaut).
+- Frontend : `frontend/src/main.tsx` (Vite), une fois le projet initialisé. En développement, le proxy Vite redirige `/api` vers le backend (`localhost:8080` par défaut).
 
 ### 1.4 Configuration, migrations, tests et documentation
 
 - Configuration : uniquement par variables d'environnement, documentées dans `.env.example` (PRD §15.3). Aucun secret versionné.
 - Migrations : Flyway, appliquées automatiquement au démarrage en mode `postgres`. Ne jamais modifier une migration déjà appliquée : en ajouter une nouvelle.
-- Tests : ZIO Test. `sbt test` ne doit dépendre ni de Docker ni de PostgreSQL. Les tests PostgreSQL vivent dans le sous-projet `it`.
-- Documentation : `PRD.md` (référence fonctionnelle), `README.md` (installation et utilisation), Swagger exposé sur `/docs`.
+- Tests : ZIO Test. `sbt test` ne doit dépendre ni de Docker ni de PostgreSQL. Les tests PostgreSQL vivent dans le sous-projet sbt `it`, dossier `backend/integration-tests/`. L'arborescence des tests reproduit celle du code testé.
+- Documentation : `docs/PRD.md` (référence fonctionnelle), `docs/architecture.md` (organisation), les `README.md` (installation et utilisation), Swagger exposé sur `/docs`. Mettre à jour la documentation concernée dans la même modification que le code.
 
 ### 1.5 Commandes officielles
 
@@ -99,7 +88,7 @@ Le projet doit privilégier une architecture fonctionnelle, simple, maintenable 
 - Frontend : React, TypeScript, Vite, Tailwind CSS, Recharts.
 - Communication : API REST `/api/v1`, OpenAPI généré depuis les endpoints, Swagger UI.
 - Exécution locale : Docker Compose, ou `sbt run` en mode mémoire.
-- Versions exactes : à fixer dans `build.sbt` et `package.json` lors de l'initialisation.
+- Versions exactes : fixées dans `backend/build.sbt` (backend) ; à fixer dans `frontend/package.json` lors de l'initialisation du frontend.
 
 La première version est destinée à un usage local, sans authentification complexe ni architecture microservices. Ne pas introduire Redis, Kubernetes, un broker ou une infrastructure supplémentaire sans besoin démontré et validation. Le PRD et le périmètre accepté priment sur les fonctionnalités envisagées mais non validées.
 
@@ -139,7 +128,7 @@ Ne pas transformer SOLID en justification pour multiplier les classes, interface
 - Ne jamais contourner la limite par compression du code, suppression de lignes utiles ou déport arbitraire dans un fichier Utils.
 - Séparer la logique métier, les entrées/sorties, l'accès aux données, le transport HTTP et la présentation.
 - Les handlers HTTP et composants React orchestrent ou présentent ; ils ne portent ni règles métier complexes ni requêtes SQL directes.
-- Organiser les modules selon leurs responsabilités et les frontières du domaine, en suivant la structure du §1.2.
+- Organiser les modules selon leurs responsabilités et les frontières du domaine, en suivant `docs/architecture.md`.
 
 ### 3.4 Faible couplage, forte cohésion et injection de dépendances
 
