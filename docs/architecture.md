@@ -113,7 +113,7 @@ POST /api/v1/requests
   │
   ▼ api/            Décode le JSON en DTO, appelle le service
   ▼ application/    RequestService.create :
-  │                   1. domain.validate(dto)                 → Either[ValidationError, ...]
+  │                   1. domain.validate(input)               → Either[AppError.Validation, ...]
   │                   2. repository: projet et modèle existent ?
   │                   3. domain.computeCost(usage, pricing)   → Option[BigDecimal]
   │                   4. repository.create(request)

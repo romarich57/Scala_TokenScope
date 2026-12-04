@@ -21,7 +21,7 @@ Documents de référence :
 
 ### 1.2 État actuel (au 4 décembre 2026)
 
-- **Backend :** squelette sbt fonctionnel (sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27, ZIO HTTP 3.12.0). Existent : `Main.scala`, `infrastructure/config/AppConfig.scala`, `api/HealthEndpoints.scala` (`GET /health`), `api/ApiDocs.scala` (Swagger sur `/docs`) et leurs tests. `domain/` et `application/` ne contiennent encore que leur README.
+- **Backend :** squelette sbt fonctionnel (sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27, ZIO HTTP 3.12.0). Le serveur expose `GET /health` et Swagger sur `/docs`. Le domaine contient les modèles, les erreurs et les validations pures avec leurs tests. La couche `application/` n'est pas encore implémentée.
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : déclaré dans `build.sbt`, sans test pour l'instant.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
 - **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`, migrations.
