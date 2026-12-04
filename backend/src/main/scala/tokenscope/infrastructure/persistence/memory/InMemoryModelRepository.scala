@@ -1,0 +1,67 @@
+package tokenscope.infrastructure.persistence.memory
+
+import java.time.Instant
+import tokenscope.application.repository.ModelRepository
+import tokenscope.domain.error.AppError
+import tokenscope.domain.model.{Model, ModelId, ModelPricing, ProviderId}
+import zio.{IO, Ref, UIO, URLayer, ZLayer}
+
+final class InMemoryModelRepository(state: Ref[Store]) extends ModelRepository:
+  def list(providerId: Option[ProviderId]): UIO[List[Model]] =
+    state.get.map(
+      _.models.valuesIterator
+        .filter(model => providerId.forall(_ == model.providerId))
+        .toList
+        .sortBy(model => (model.modelIdentifier, model.id.value.toString))
+    )
+
+  def findById(id: ModelId): UIO[Option[Model]] =
+    state.get.map(_.models.get(id))
+
+  def findByIdentifier(providerId: ProviderId, identifier: String): UIO[Option[Model]] =
+    state.get.map(
+      _.models.valuesIterator.find(model =>
+        model.providerId == providerId && model.modelIdentifier == identifier
+      )
+    )
+
+  def create(model: Model): IO[AppError, Model] =
+    StoreWrites.atomic(state) { store =>
+      if exists(store, model) then
+        Left(AppError.DuplicateModel(model.providerId, model.modelIdentifier))
+      else add(store, model).map(next => (model, next))
+    }
+
+  def updatePricing(
+      id: ModelId,
+      pricing: Option[ModelPricing],
+      updatedAt: Instant
+  ): IO[AppError, Model] =
+    StoreWrites.atomic(state) { store =>
+      store.models.get(id).toRight(AppError.ModelNotFound(id.value.toString)).map { existing =>
+        val model = existing.copy(pricing = pricing, updatedAt = updatedAt)
+        (model, store.copy(models = store.models.updated(id, model)))
+      }
+    }
+
+  def insertIfAbsent(model: Model): IO[AppError, Boolean] =
+    StoreWrites.atomic(state) { store =>
+      if exists(store, model) then Right((false, store))
+      else add(store, model).map(next => (true, next))
+    }
+
+  private def exists(store: Store, model: Model): Boolean =
+    store.models.contains(model.id) || store.models.valuesIterator.exists(existing =>
+      existing.providerId == model.providerId && existing.modelIdentifier == model.modelIdentifier
+    )
+
+  private def add(store: Store, model: Model): Either[AppError, Store] =
+    Either.cond(
+      store.providers.contains(model.providerId),
+      store.copy(models = store.models.updated(model.id, model)),
+      AppError.ProviderNotFound(model.providerId.value.toString)
+    )
+
+object InMemoryModelRepository:
+  val layer: URLayer[Ref[Store], ModelRepository] =
+    ZLayer.fromFunction((state: Ref[Store]) => new InMemoryModelRepository(state))

@@ -2,12 +2,12 @@
 
 Orchestre le métier : enchaîne validation, vérifications, calculs du `domain` et accès aux données, dans des effets ZIO. C'est ici que sont **définis** les contrats d'accès aux données, mais pas leur implémentation.
 
-## Organisation prévue
+## Organisation
 
 | Sous-package | Contenu |
 |---|---|
 | `repository/` | Contrats (`trait`) d'accès aux données : `AIRequestRepository`, `ProjectRepository`, `ModelRepository`, `ProviderRepository`. Ce sont les « ports » : `infrastructure` les implémente |
-| `service/` | Cas d'usage : `RequestService` (CRUD), `StatsService`, `ProjectService`, `ModelService`, `ImportService` (P1) |
+| `service/` (à venir) | Cas d'usage : `RequestService` (CRUD), `StatsService`, `ProjectService`, `ModelService`, `ImportService` (P1) |
 
 ## Règles
 

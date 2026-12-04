@@ -1,0 +1,14 @@
+package tokenscope.infrastructure.persistence.memory
+
+import tokenscope.application.repository.AIRequestRepositoryContract
+import tokenscope.application.repository.RepositoryFixtures.Repositories
+import zio.{ULayer, ZLayer}
+import zio.test.*
+
+object MemoryRepositorySpec extends ZIOSpecDefault:
+  val repositories: ULayer[Repositories] = Store.layer >>> (
+    InMemoryAIRequestRepository.layer ++ InMemoryModelRepository.layer ++
+      InMemoryProjectRepository.layer ++ InMemoryProviderRepository.layer
+  )
+
+  def spec = AIRequestRepositoryContract.spec(repositories)

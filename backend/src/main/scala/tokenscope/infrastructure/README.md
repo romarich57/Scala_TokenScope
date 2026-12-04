@@ -7,7 +7,7 @@ Implémente les contrats définis dans `application/repository/` avec de vraies 
 | Sous-package | Contenu | État |
 |---|---|---|
 | `config/` | `AppConfig` : lecture et validation des variables d'environnement | ✅ existe |
-| `persistence/memory/` | `InMemoryStore` (`Ref[Store]`) et ses repositories. Utilisé par `STORAGE=memory` et par les tests | à venir |
+| `persistence/memory/` | Les quatre repositories partagent un `Ref[Store]`. Exercés par la suite de contrat et les tests de concurrence ; branchement de `STORAGE=memory` à venir | ✅ existe |
 | `persistence/postgres/` | Repositories JDBC, pool HikariCP, migrations Flyway. Utilisé par `STORAGE=postgres` | à venir |
 | `ingest/` | Parcours de `~/.claude` et `~/.codex`, lecture des fichiers JSONL en streaming. L'analyse de chaque ligne est déléguée à `domain/ingest/` | P1 |
 
