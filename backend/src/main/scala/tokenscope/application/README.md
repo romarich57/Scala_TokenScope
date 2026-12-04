@@ -7,11 +7,13 @@ Orchestre le métier : enchaîne validation, vérifications, calculs du `domain`
 | Sous-package | Contenu |
 |---|---|
 | `repository/` | Contrats (`trait`) d'accès aux données : `AIRequestRepository`, `ProjectRepository`, `ModelRepository`, `ProviderRepository`. Ce sont les « ports » : `infrastructure` les implémente |
-| `service/` (à venir) | Cas d'usage : `RequestService` (CRUD), `StatsService`, `ProjectService`, `ModelService`, `ImportService` (P1) |
+| `service/` | Consommations, statistiques, projets, fournisseurs et modèles. Le service d'import est prévu en P1. |
+| `catalog/` | Catalogue initial et amorçage idempotent sans écrasement des tarifs |
+| `demo/` | Générateur déterministe et chargement explicite des consommations de source `DEMO` |
 
 ## Règles
 
 - Dépend uniquement de `domain` et de ZIO.
 - Aucun SQL, JDBC, accès fichier, ZIO HTTP ni JSON : ces détails appartiennent à `infrastructure` et à `api`.
-- Les services reçoivent leurs dépendances (repositories, `Clock`, `Random`) par `ZLayer`, ce qui permet de les tester avec l'implémentation en mémoire.
+- Les repositories sont injectés par `ZLayer`. L'heure et les UUID aléatoires viennent des services ZIO `Clock` et `Random`, pilotables dans les tests.
 - Les erreurs retournées sont les erreurs métier typées du `domain`, jamais des exceptions techniques brutes.

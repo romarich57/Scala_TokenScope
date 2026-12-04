@@ -21,7 +21,7 @@ Documents de référence :
 
 ### 1.2 État actuel (au 4 décembre 2026)
 
-- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. Le serveur expose `GET /health` et Swagger sur `/docs`. Le domaine contient les modèles, les erreurs, les validations et les calculs purs de coûts et de statistiques. Les contrats de stockage et leur implémentation en mémoire sont testés ; les services et le branchement des routes métier restent à faire.
+- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. Le serveur expose `GET /health` et Swagger sur `/docs`. Le domaine, les repositories mémoire et les services (consommations, statistiques, catalogue, projets et démonstration) sont implémentés et testés. Les services ne sont pas encore exposés en HTTP.
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : déclaré dans `build.sbt`, sans test pour l'instant.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
 - **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`, migrations.
