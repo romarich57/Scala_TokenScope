@@ -7,6 +7,9 @@ import zio.http.*
 import zio.http.codec.CodecConfig
 import zio.schema.codec.JsonCodec
 
+/** Assembles every HTTP route with the cross-cutting rules: error mapping, body size limit, JSON
+  * codec settings and CORS.
+  */
 object ApiRoutes:
   type Services = RequestService & StatsService & ProjectService & ProviderService & ModelService &
     DemoService & ImportService
@@ -16,6 +19,8 @@ object ApiRoutes:
       ready: UIO[Boolean],
       origins: Set[String]
   ): Routes[Services, Nothing] =
+    // CORS is limited to the configured origins (the Vite dev server by default). The API uses no
+    // cookies, so credentials stay disallowed. Content-Disposition is exposed for the CSV file name.
     val cors = Middleware.cors(
       Middleware.CorsConfig(
         allowedOrigin = origin =>
@@ -37,6 +42,8 @@ object ApiRoutes:
       RequestEndpoints.routes ++ CsvEndpoints.routes ++ StatsEndpoints.routes ++ ProjectEndpoints.routes ++
         ProviderEndpoints.routes ++ ModelEndpoints.routes ++ DemoEndpoints.routes ++ ImportEndpoints.routes ++
         HealthEndpoints.routes ++ HealthEndpoints.readiness(storage, ready) ++ ApiDocs.routes
+    // The size limit wraps each handler, so it runs before any body decoding. CORS wraps
+    // everything, error responses included.
     (api
       .handleErrorCauseZIO(ApiErrors.unexpected)
       .transform(RequestLimit(_)) @@ CodecConfig.withConfig(codecs)) @@ cors

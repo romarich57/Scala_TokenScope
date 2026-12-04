@@ -11,6 +11,9 @@ import tokenscope.domain.validation.{
 }
 import zio.schema.{Schema, derived}
 
+/** Query parameters are decoded as strings and validated by the domain, so an invalid value is
+  * reported as a VALIDATION_ERROR naming its field instead of a generic codec error.
+  */
 final case class FilterQuery(
     projectId: Option[String],
     providerId: Option[String],
@@ -35,6 +38,7 @@ final case class PagingQuery(
 final case class RankingQuery(metric: Option[String], n: Option[String]) derives Schema:
   def validated: Either[Validation, TopQuery] = QueryValidation.top(metric, n)
 
+/** Path and version parameters, parsed with the same field validators as request bodies. */
 object QueryParams:
   def requestId(raw: String): Either[Validation, RequestId] =
     FieldParsers.uuid("id", raw)(RequestId.fromString)

@@ -5,6 +5,7 @@ import tokenscope.domain.error.AppError
 import tokenscope.domain.model.{Model, ModelId, ModelPricing, ProviderId}
 import zio.IO
 
+/** Storage of models, unique by ID and by (provider, technical identifier). */
 trait ModelRepository:
   def list(providerId: Option[ProviderId]): IO[AppError, List[Model]]
   def findById(id: ModelId): IO[AppError, Option[Model]]
@@ -15,7 +16,11 @@ trait ModelRepository:
       pricing: Option[ModelPricing],
       updatedAt: Instant
   ): IO[AppError, Model]
+
+  /** `true` if inserted, `false` if the ID or identifier already exists; never overwrites. */
   def insertIfAbsent(model: Model): IO[AppError, Boolean]
+
+  /** Atomic lookup-or-insert used by the local import. A created model has unknown prices. */
   def findOrCreate(
       providerId: ProviderId,
       identifier: String,

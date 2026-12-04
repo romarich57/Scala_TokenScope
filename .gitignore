@@ -18,3 +18,6 @@ dist/
 # Local configuration and secrets (see .env.example)
 .env
 *.log
+
+# Agent prompts: local working documents, never published
+docs/prompts/

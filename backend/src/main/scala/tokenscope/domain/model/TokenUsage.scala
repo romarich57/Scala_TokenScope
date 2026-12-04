@@ -7,4 +7,5 @@ final case class TokenUsage(
     cacheReadTokens: Long,
     cacheWriteTokens: Long
 ):
+  // Cannot overflow: validation rejects counters whose sum exceeds Long.MaxValue.
   def total: Long = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens

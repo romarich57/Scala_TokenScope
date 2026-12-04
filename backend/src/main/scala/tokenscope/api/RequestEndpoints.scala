@@ -8,6 +8,9 @@ import zio.http.codec.{Doc, PathCodec, StatusCodec}
 import zio.http.endpoint.Endpoint
 import ApiWire.{json, prefix}
 
+/** CRUD on consumptions. Update and delete carry the expected version: optimistic locking turns a
+  * concurrent modification into 409 VERSION_CONFLICT instead of a lost update.
+  */
 object RequestEndpoints:
   private val path = prefix / "requests"
   private val byId = path / PathCodec.string("id")

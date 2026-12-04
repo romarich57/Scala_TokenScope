@@ -7,6 +7,9 @@ enum RequestStatus(val wire: String):
 object RequestStatus:
   def fromWire(raw: String): Option[RequestStatus] = values.find(_.wire == raw)
 
+/** Origin of a consumption. `CLAUDE_CODE` and `CODEX` are reserved for the local import and `DEMO`
+  * for the demonstration data, so these rows always stay identifiable.
+  */
 enum RequestSource(val wire: String):
   case Manual extends RequestSource("MANUAL")
   case External extends RequestSource("EXTERNAL")

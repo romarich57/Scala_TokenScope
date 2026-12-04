@@ -1,5 +1,7 @@
 package tokenscope.infrastructure.config
 
+/** Connection settings. The defaults match `docker-compose.yml` and are meant for local use only.
+  */
 final case class PostgresConfig(
     host: String = "localhost",
     port: Int = 5432,
@@ -8,6 +10,7 @@ final case class PostgresConfig(
     password: String = "tokenscope_local",
     poolSize: Int = 10
 ):
+  // The password is left out so that logging the configuration can never reveal it.
   override def toString: String =
     s"PostgresConfig(host=$host, port=$port, database=$database, user=$user, poolSize=$poolSize)"
 

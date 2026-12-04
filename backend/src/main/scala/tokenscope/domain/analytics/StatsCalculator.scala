@@ -2,7 +2,12 @@ package tokenscope.domain.analytics
 
 import tokenscope.domain.model.{AIRequest, RequestStatus, RequestView}
 
+/** The summary of a list of consumptions, computed in a single pass. */
 object StatsCalculator:
+  /** Counters only include known values: `requestsWithUsage`, `requestsWithCost` and
+    * `requestsWithLatency` tell the client how complete each total is. Averages and the success
+    * rate are `None` when there is nothing to divide by, rather than zero.
+    */
   def summary(views: List[RequestView]): Summary =
     views
       .foldLeft(Accumulator(UsageTotals.empty, 0, 0, 0)) { (acc, view) =>

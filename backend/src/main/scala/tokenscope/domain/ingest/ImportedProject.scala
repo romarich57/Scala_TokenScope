@@ -4,6 +4,7 @@ import java.time.Instant
 import tokenscope.domain.model.{DeterministicUuid, Project, ProjectId}
 import tokenscope.domain.validation.ProjectValidation
 
+/** Projects created automatically by the local import, one per working directory. */
 object ImportedProject:
   private val maxNameLength = 100
 
@@ -13,6 +14,9 @@ object ImportedProject:
     if name.codePointCount(0, name.length) <= maxNameLength then name
     else name.substring(0, name.offsetByCodePoints(0, maxNameLength))
 
+  /** The project to insert at the given attempt: attempt 1 uses the plain slug, attempt n adds
+    * `-n`. The ID derives from the path, so every attempt and every import target the same project.
+    */
   def candidate(path: String, name: String, now: Instant, attempt: Int): Project =
     val base =
       Option(ProjectValidation.deriveSlug(name)).filter(_.nonEmpty).getOrElse("local-project")

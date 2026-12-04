@@ -8,6 +8,9 @@ import zio.http.*
 import zio.http.codec.Doc
 import zio.http.endpoint.Endpoint
 
+/** CSV export of every consumption matching the filters, bounded like the statistics (422 above the
+  * analytics limit).
+  */
 object CsvEndpoints:
   private val csv = MediaType.text.csv
   private given zio.http.codec.HttpContentCodec[String] = ApiWire.rawText(csv)
@@ -32,6 +35,7 @@ object CsvEndpoints:
         date <- service.exportDate
       yield (CsvExporter.render(rows), s"""attachment; filename="tokenscope-requests-$date.csv"""")
     }
+    // Declare UTF-8 explicitly so spreadsheets read accented names correctly.
   }).transform(handler =>
     handler.map { response =>
       if response.status == Status.Ok then

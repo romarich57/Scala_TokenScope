@@ -6,6 +6,9 @@ import tokenscope.domain.model.{Project, ProjectId}
 import tokenscope.domain.validation.ProjectValidation
 import zio.{Clock, IO, Random, URLayer, ZIO, ZLayer}
 
+/** Manual project creation. Uniqueness of the slug is enforced by the repository, atomically, so
+  * two concurrent creations with the same slug give one project and one `DuplicateProject` error.
+  */
 final class ProjectService(projects: ProjectRepository):
   def list: IO[AppError, List[Project]] = projects.list
 

@@ -4,6 +4,7 @@ import tokenscope.application.repository.ProviderRepository
 import tokenscope.domain.model.{Provider, ProviderId}
 import zio.{Ref, UIO, URLayer, ZLayer}
 
+/** Providers in the shared store, unique by ID and slug. They are only created by the catalogue. */
 final class InMemoryProviderRepository(state: Ref[Store]) extends ProviderRepository:
   def list: UIO[List[Provider]] =
     state.get.map(_.providers.valuesIterator.toList.sortBy(_.slug))

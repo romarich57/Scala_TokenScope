@@ -3,6 +3,7 @@ package tokenscope.domain.analytics
 import java.math.RoundingMode.HALF_UP
 import tokenscope.domain.model.AIRequest
 
+/** Running totals shared by the summary, the breakdowns and the per-project statistics. */
 private[analytics] final case class UsageTotals(
     requestCount: Long,
     requestsWithUsage: Long,
@@ -31,6 +32,7 @@ private[analytics] final case class UsageTotals(
 private[analytics] object UsageTotals:
   val empty: UsageTotals = UsageTotals(0, 0, 0, TokenTotals(0, 0, 0, 0), BigDecimal(0L))
 
+/** Exact decimal arithmetic; only displayed ratios are rounded, to 2 decimals. */
 private[analytics] object DecimalStats:
   def add(left: BigDecimal, right: BigDecimal): BigDecimal =
     BigDecimal.exact(left.bigDecimal.add(right.bigDecimal))

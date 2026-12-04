@@ -8,6 +8,7 @@ import zio.http.codec.Doc
 import zio.http.endpoint.Endpoint
 import ApiWire.{json, prefix}
 
+/** Explicit loading of the demo dataset (PRD FR-09), never triggered automatically. */
 object DemoEndpoints:
   private[api] val load = ApiErrors.endpoint(
     Endpoint(RoutePattern.POST / prefix / "demo" / "load").out[DemoResponse](json)

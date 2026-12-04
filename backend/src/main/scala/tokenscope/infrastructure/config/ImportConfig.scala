@@ -4,9 +4,11 @@ import java.nio.file.Path
 import scala.util.Try
 import zio.Duration
 
+/** Local import settings: `CLAUDE_HOME`, `CODEX_HOME` and the optional `IMPORT_INTERVAL`. */
 final case class ImportConfig(claudeHome: Path, codexHome: Path, interval: Option[Duration])
 
 object ImportConfig:
+  // A shorter period would mostly re-scan unchanged files.
   private val minimumSeconds = 30
   private val period = "([0-9]+)([smh])".r
 

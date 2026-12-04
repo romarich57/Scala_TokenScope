@@ -5,7 +5,12 @@ import tokenscope.domain.error.AppError
 import tokenscope.domain.model.*
 import zio.{Chunk, IO, Ref, UIO, URLayer, ZLayer}
 
+/** Consumptions stored in the shared `Ref[Store]`. Every write goes through `StoreWrites.atomic`;
+  * reads use one `get`, so each result comes from a single consistent snapshot.
+  */
 final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepository:
+  // The duplicate check and the insertion are one transition: of two concurrent creations with the
+  // same UUID, exactly one succeeds and the other receives DuplicateRequest (PRD test C).
   def create(request: AIRequest): IO[AppError, AIRequest] =
     StoreWrites.atomic(state) { store =>
       if store.requests.contains(request.id) then Left(AppError.DuplicateRequest(request.id))
@@ -31,6 +36,9 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
   def findViews(filters: RequestFilters, maxRows: Int): UIO[List[RequestView]] =
     state.get.map(store => matching(store, filters).take(maxRows).toList)
 
+  // Optimistic locking: the write succeeds only if the stored version is still `expectedVersion`.
+  // Comparing and replacing in the same transition means that among concurrent updates of version
+  // N, one produces N + 1 and every other one receives VersionConflict (PRD test D).
   def update(request: AIRequest, expectedVersion: Long): IO[AppError, AIRequest] =
     StoreWrites.atomic(state) { store =>
       for
@@ -45,6 +53,7 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
       yield (updated, next)
     }
 
+  // Same rule as `update`: a deletion and an update of the same version cannot both win (test F).
   def delete(id: RequestId, expectedVersion: Long): IO[AppError, Unit] =
     StoreWrites.atomic(state) { store =>
       matchingVersion(store, id, expectedVersion).map(_ =>
@@ -54,7 +63,9 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
 
   def insertAllIgnoringDuplicates(requests: Chunk[AIRequest]): IO[AppError, Int] =
     StoreWrites.atomic(state) { store =>
-      // Publish the entire batch in one step. A foreign key error discards earlier additions.
+      // Publish the entire batch in one step. A foreign key error discards earlier additions, as the
+      // PostgreSQL transaction does. Existing IDs, including repeats inside the batch, are skipped:
+      // this is what makes the demo load and the local import idempotent.
       requests.foldLeft[Either[AppError, (Int, Store)]](Right((0, store))) { (result, request) =>
         result.flatMap { (count, current) =>
           if current.requests.contains(request.id) then Right((count, current))
@@ -77,6 +88,7 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
         Left(AppError.VersionConflict(id, expected, existing.version))
       case Some(existing) => Right(existing)
 
+  // In-memory equivalent of the PostgreSQL foreign keys.
   private def insert(store: Store, request: AIRequest): Either[AppError, Store] =
     if !store.projects.contains(request.projectId) then
       Left(AppError.ProjectNotFound(request.projectId))

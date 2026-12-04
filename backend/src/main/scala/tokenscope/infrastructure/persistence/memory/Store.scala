@@ -3,6 +3,10 @@ package tokenscope.infrastructure.persistence.memory
 import tokenscope.domain.model.*
 import zio.{Ref, ULayer, ZLayer}
 
+/** The whole in-memory database as one immutable value. The four repositories share a single
+  * `Ref[Store]`, so a write that touches several maps (a request and the project it references, for
+  * instance) is checked and published in one atomic step, like a transaction.
+  */
 final case class Store(
     providers: Map[ProviderId, Provider],
     models: Map[ModelId, Model],
@@ -25,5 +29,6 @@ final case class Store(
     )
 
 object Store:
+  /** Created once per application: in memory mode this `Ref` is the only source of truth. */
   val layer: ULayer[Ref[Store]] =
     ZLayer.fromZIO(Ref.make(Store(Map.empty, Map.empty, Map.empty, Map.empty)))

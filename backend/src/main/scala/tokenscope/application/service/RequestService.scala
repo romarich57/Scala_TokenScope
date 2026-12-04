@@ -8,6 +8,9 @@ import tokenscope.domain.pricing.CostCalculator
 import tokenscope.domain.validation.*
 import zio.{Clock, IO, Random, URLayer, ZIO, ZLayer}
 
+/** Use cases of a consumption: validate the raw input, resolve its project and model, copy the
+  * model's current prices, compute the cost, then delegate the atomic write to the repository.
+  */
 final class RequestService(
     requests: AIRequestRepository,
     projects: ProjectRepository,
@@ -18,6 +21,7 @@ final class RequestService(
     for
       valid <- ZIO.fromEither(RequestValidation.create(raw))
       association <- resolve(valid.data)
+      // A client-supplied UUID makes retries idempotent: a repeated POST gets 409, not a duplicate.
       id <- valid.id.fold(Random.nextUUID.map(RequestId(_)))(ZIO.succeed(_))
       now <- Clock.instant
       request = record(valid.data, association.model, id, valid.source, now)
@@ -32,6 +36,8 @@ final class RequestService(
 
   def update(id: RequestId, raw: UpdateRequestInput): IO[AppError, RequestView] =
     for
+      // This read may already be stale when the write happens. That is safe: `requests.update`
+      // re-checks `expectedVersion` atomically and rejects the write if the row has changed.
       existing <- requests.findById(id).someOrFail(AppError.RequestNotFound(id))
       valid <- ZIO.fromEither(RequestValidation.update(raw))
       association <- resolve(valid.data)
@@ -57,6 +63,8 @@ final class RequestService(
   def delete(id: RequestId, expectedVersion: Long): IO[AppError, Unit] =
     requests.delete(id, expectedVersion)
 
+  // The model's prices are copied into the consumption: a later price change in the catalogue never
+  // alters the cost of past consumptions (PRD FR-05).
   private def record(
       data: RequestData,
       model: Model,

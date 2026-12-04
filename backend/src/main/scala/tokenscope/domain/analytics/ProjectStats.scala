@@ -3,6 +3,7 @@ package tokenscope.domain.analytics
 import java.time.Instant
 import tokenscope.domain.model.{Project, RequestView}
 
+/** One row per project, including projects without any consumption in the period. */
 object ProjectStats:
   def compute(projects: List[Project], views: List[RequestView]): List[ProjectStatsRow] =
     val byProject = views.groupBy(_.request.projectId)

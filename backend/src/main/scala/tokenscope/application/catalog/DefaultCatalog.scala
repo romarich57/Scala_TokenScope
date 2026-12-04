@@ -3,6 +3,10 @@ package tokenscope.application.catalog
 import java.time.Instant
 import tokenscope.domain.model.*
 
+/** The catalogue inserted at startup. Identifiers are UUID v5, so every installation and every
+  * restart produces the same IDs. Only Anthropic models have prices: the other providers start
+  * without models rather than with invented prices.
+  */
 object DefaultCatalog:
   def providerId(slug: String): ProviderId = ProviderId(DeterministicUuid.from(s"provider:$slug"))
 

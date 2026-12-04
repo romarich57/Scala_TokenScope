@@ -8,6 +8,9 @@ final case class Page[A](items: List[A], total: Long):
     (total / limit) + (if total % limit == 0 then 0 else 1)
 
 object Paging:
+  /** Sorts like the SQL `ORDER BY` of the PostgreSQL repository, so both modes return identical
+    * pages: unknown values come last in both directions, and equal keys are ordered by ID.
+    */
   def sortViews(
       views: List[RequestView],
       sort: SortField,

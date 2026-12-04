@@ -1,6 +1,6 @@
 package tokenscope.api.dto
 
-import tokenscope.domain.model.{Page, PageRequest, RequestView}
+import tokenscope.domain.model.{Page, PageRequest, RequestView, TokenUsage}
 import tokenscope.domain.validation.{CreateRequestInput, UpdateRequestInput}
 import zio.schema.{Schema, derived}
 import zio.schema.annotation.optionalField
@@ -67,6 +67,28 @@ final case class UpdateRequestBody(
       latencyMs
     )
 
+/** The four disjoint counters and their sum; the whole object is `null` when usage is unknown. */
+final case class UsageResponse(
+    inputTokens: Long,
+    outputTokens: Long,
+    cacheReadTokens: Long,
+    cacheWriteTokens: Long,
+    totalTokens: Long
+) derives Schema
+
+object UsageResponse:
+  def from(usage: TokenUsage): UsageResponse =
+    UsageResponse(
+      usage.inputTokens,
+      usage.outputTokens,
+      usage.cacheReadTokens,
+      usage.cacheWriteTokens,
+      usage.total
+    )
+
+/** One consumption with its joined names. `pricing` is the snapshot copied when the consumption was
+  * recorded, in the same format as a model's prices, so later catalogue edits do not change it.
+  */
 final case class RequestResponse(
     id: String,
     projectId: String,
@@ -77,15 +99,8 @@ final case class RequestResponse(
     providerId: String,
     providerSlug: String,
     providerName: String,
-    inputTokens: Option[Long],
-    outputTokens: Option[Long],
-    cacheReadTokens: Option[Long],
-    cacheWriteTokens: Option[Long],
-    totalTokens: Option[Long],
-    inputPricePerMillion: Option[String],
-    outputPricePerMillion: Option[String],
-    cacheReadPricePerMillion: Option[String],
-    cacheWritePricePerMillion: Option[String],
+    usage: Option[UsageResponse],
+    pricing: Option[PricingResponse],
     costUsd: Option[String],
     latencyMs: Option[Long],
     status: String,
@@ -94,15 +109,11 @@ final case class RequestResponse(
     createdAt: String,
     updatedAt: String,
     version: Long
-)
+) derives Schema
 
 object RequestResponse:
-  given Schema[RequestResponse] = RequestResponseSchema.value
-
   def from(view: RequestView): RequestResponse =
     val row = view.request
-    val usage = row.usage
-    val price = row.pricing
     RequestResponse(
       row.id.value.toString,
       row.projectId.value.toString,
@@ -113,15 +124,8 @@ object RequestResponse:
       view.providerId.value.toString,
       view.providerSlug,
       view.providerName,
-      usage.map(_.inputTokens),
-      usage.map(_.outputTokens),
-      usage.map(_.cacheReadTokens),
-      usage.map(_.cacheWriteTokens),
-      usage.map(_.total),
-      price.map(value => WireNumbers.plain(value.inputPricePerMillion)),
-      price.map(value => WireNumbers.plain(value.outputPricePerMillion)),
-      price.flatMap(_.cacheReadPricePerMillion).map(WireNumbers.plain),
-      price.flatMap(_.cacheWritePricePerMillion).map(WireNumbers.plain),
+      row.usage.map(UsageResponse.from),
+      row.pricing.map(PricingResponse.from),
       row.costUsd.map(WireNumbers.cost),
       row.latencyMs,
       row.status.wire,

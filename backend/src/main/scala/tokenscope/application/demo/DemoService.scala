@@ -1,7 +1,5 @@
 package tokenscope.application.demo
 
-import java.time.LocalDate
-import java.time.ZoneOffset.UTC
 import tokenscope.application.catalog.DefaultCatalog
 import tokenscope.application.repository.*
 import tokenscope.domain.error.AppError
@@ -16,6 +14,9 @@ final case class DemoLoadReport(
     requestsSkipped: Int
 )
 
+/** Loads the demonstration dataset on explicit request only (PRD FR-09), never at startup. Rows,
+  * projects and models use fixed UUIDs, so loading twice inserts nothing the second time.
+  */
 final class DemoService(
     projects: ProjectRepository,
     models: ModelRepository,
@@ -25,7 +26,7 @@ final class DemoService(
   def load: IO[AppError, DemoLoadReport] =
     for
       now <- Clock.instant
-      demo = DemoDataset.generate(LocalDate.ofInstant(now, UTC))
+      demo = DemoDataset.generate(now)
       projectInsertions <- ZIO.foreach(demo.projects)(projects.insertIfAbsent)
       persistedProjects <- projects.list.map(
         _.iterator.map(project => project.slug -> project.id).toMap

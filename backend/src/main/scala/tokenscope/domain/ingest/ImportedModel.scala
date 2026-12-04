@@ -3,6 +3,9 @@ package tokenscope.domain.ingest
 import java.time.Instant
 import tokenscope.domain.model.{DeterministicUuid, Model, ModelId, ProviderId}
 
+/** Models discovered in logs and missing from the catalogue. They are created without prices: their
+  * costs stay unknown until prices are set (PRD FR-03).
+  */
 object ImportedModel:
   def candidate(providerId: ProviderId, identifier: String, now: Instant): Model =
     val label =

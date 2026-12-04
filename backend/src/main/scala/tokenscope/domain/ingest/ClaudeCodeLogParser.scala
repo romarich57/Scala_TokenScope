@@ -3,6 +3,12 @@ package tokenscope.domain.ingest
 import zio.json.*
 import LogMetadata.*
 
+/** Reads one line of a Claude Code session log (`~/.claude/projects/<dir>/<session>.jsonl`).
+  *
+  * The decoders declare only the metadata fields: zio-json skips every other field, including the
+  * message content, without keeping it. Unknown fields added by a new Claude Code version are
+  * ignored the same way.
+  */
 object ClaudeCodeLogParser:
   private final case class Usage(
       @jsonField("input_tokens") input: Long,
@@ -23,6 +29,9 @@ object ClaudeCodeLogParser:
   private final case class MessageKind(model: Option[String]) derives JsonDecoder
   private final case class AssistantKind(message: Option[MessageKind]) derives JsonDecoder
 
+  /** `Right(None)` for a line that is valid but carries no usage (user message, summary, synthetic
+    * message), and `Left` for an invalid line, which the import counts and skips.
+    */
   def parseLine(
       line: String,
       projectPathFallback: String
@@ -61,6 +70,8 @@ object ClaudeCodeLogParser:
       )
     yield ImportedUsage(
       ImportTool.ClaudeCode,
+      // Claude Code writes one line per content block of a response, all with the same message ID
+      // and request ID: the shared key makes them count as one call.
       s"claude-code:$id:${event.requestId.getOrElse("")}",
       identifier,
       project,

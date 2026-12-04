@@ -7,6 +7,9 @@ import zio.http.*
 import zio.http.codec.Doc
 import zio.http.endpoint.Endpoint
 
+/** Manual trigger and status of the local import. A trigger received while an import is running
+  * fails at once with 409 IMPORT_ALREADY_RUNNING instead of waiting for it.
+  */
 object ImportEndpoints:
   private val path = ApiWire.prefix / "imports" / "local"
 

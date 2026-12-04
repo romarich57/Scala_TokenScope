@@ -3,6 +3,8 @@ package tokenscope.domain.model
 import java.util.UUID
 import scala.util.Try
 
+// Opaque types: each ID is a UUID at runtime, but the compiler rejects a ProjectId where a ModelId
+// is expected, at no cost.
 opaque type ProjectId = UUID
 object ProjectId:
   def apply(value: UUID): ProjectId = value

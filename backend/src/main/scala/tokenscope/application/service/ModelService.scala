@@ -6,8 +6,12 @@ import tokenscope.domain.model.{Model, ModelId, Provider, ProviderId}
 import tokenscope.domain.validation.{ModelValidation, PricingInput}
 import zio.{Clock, IO, Random, URLayer, ZIO, ZLayer}
 
+/** A model with its provider slug, as the catalogue endpoints return it. */
 final case class CatalogModel(model: Model, providerSlug: String)
 
+/** Catalogue of models. Changing a model's prices only affects consumptions recorded afterwards,
+  * because each consumption keeps its own copy of the prices.
+  */
 final class ModelService(models: ModelRepository, providers: ProviderRepository):
   def list(providerId: Option[ProviderId]): IO[AppError, List[CatalogModel]] =
     for

@@ -5,6 +5,9 @@ import tokenscope.domain.error.AppError.Validation
 import tokenscope.domain.model.*
 import FieldParsers.{instant, nonNegative, optional, uuid}
 
+/** Raw fields of `POST /api/v1/requests`, before validation. Strings are parsed here, in the
+  * domain, so that every error names the JSON field at fault.
+  */
 final case class CreateRequestInput(
     projectId: String,
     status: String,
@@ -36,6 +39,7 @@ final case class UpdateRequestInput(
     latencyMs: Option[Long] = None
 )
 
+/** A model is designated either by its UUID or by its provider slug and technical identifier. */
 enum ModelRef:
   case ById(id: ModelId)
   case ByIdentifier(providerSlug: String, modelIdentifier: String)
@@ -52,6 +56,9 @@ final case class RequestData(
 final case class ValidCreateRequest(id: Option[RequestId], source: RequestSource, data: RequestData)
 final case class ValidUpdateRequest(expectedVersion: Long, data: RequestData)
 
+/** Pure validation of a consumption. Whether the project and model exist is checked later by
+  * `RequestService`, because it requires the repositories.
+  */
 object RequestValidation:
   def create(raw: CreateRequestInput): Either[Validation, ValidCreateRequest] =
     for
@@ -116,6 +123,7 @@ object RequestValidation:
       instantValue <- instant("occurredAt", occurredAt)
     yield RequestData(project, modelRef, usage, latency, requestStatus, instantValue)
 
+  // Imported rows are identified by their source, so the API cannot forge one.
   private def publicSource(raw: String): Either[Validation, RequestSource] =
     RequestSource.fromWire(raw) match
       case Some(RequestSource.ClaudeCode | RequestSource.Codex) =>
@@ -140,6 +148,8 @@ object RequestValidation:
       case (None, None, Some(_)) => Left(Validation("provider", "Required when model is supplied"))
       case _ => Left(Validation("modelId", "Provide either modelId or provider and model"))
 
+  // Usage is all or nothing (PRD FR-04): input and output tokens together, or no usage at all
+  // (unknown, not zero). Once base usage is known, an absent cache counter means no cache use.
   private def validateUsage(
       input: Option[Long],
       output: Option[Long],

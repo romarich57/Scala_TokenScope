@@ -9,6 +9,9 @@ import zio.schema.{Schema, derived}
 final case class HealthStatus(status: String) derives Schema
 final case class ReadyStatus(status: String, storage: String) derives Schema
 
+/** Liveness (/health: the process answers) and readiness (/health/ready: the configured storage can
+  * serve requests, 503 otherwise).
+  */
 object HealthEndpoints:
   val health: Endpoint[Unit, Unit, ZNothing, HealthStatus, AuthType.None] =
     Endpoint(RoutePattern.GET / "health").out[HealthStatus](ApiWire.json)

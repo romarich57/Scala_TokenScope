@@ -9,7 +9,16 @@ import tokenscope.domain.error.AppError
 import tokenscope.infrastructure.config.PostgresConfig
 import zio.{IO, UIO, ZIO, ZLayer}
 
+/** The PostgreSQL connection pool and the only way the repositories reach it. */
 final class Database private (private[postgres] val dataSource: HikariDataSource):
+  /** Runs `work` in one JDBC transaction on a blocking thread, so the ZIO compute pool never waits
+    * on the network.
+    *
+    * The connection is always returned to the pool (`Using.resource`), the transaction is committed
+    * only if `work` completes, and it is rolled back otherwise. Expected failures are translated: a
+    * rejected write becomes its business error and a lost connection becomes `StorageUnavailable`
+    * (HTTP 503). Anything else is a defect, reported as an internal error.
+    */
   def transaction[A](work: Connection => A): IO[AppError, A] =
     ZIO
       .attemptBlocking {
@@ -34,6 +43,7 @@ final class Database private (private[postgres] val dataSource: HikariDataSource
         case error => ZIO.die(error)
       }
 
+  /** Readiness probe (`SELECT 1`): `false` when PostgreSQL cannot be reached, never an error. */
   val ready: UIO[Boolean] =
     transaction { connection =>
       Jdbc.query(connection, "SELECT 1")(Jdbc.noParameters)(rows =>
@@ -49,6 +59,7 @@ final class Database private (private[postgres] val dataSource: HikariDataSource
     )
 
 object Database:
+  /** The pool is opened once for the application and closed when its scope ends. */
   val layer: ZLayer[PostgresConfig, AppError, Database] =
     ZLayer.scoped {
       ZIO.serviceWithZIO[PostgresConfig] { config =>
@@ -71,7 +82,9 @@ object Database:
     val pool = new HikariConfig()
     pool.setDataSource(source)
     pool.setPoolName("tokenscope-postgres")
+    // Bounded by DB_POOL_SIZE: this also bounds the number of concurrent blocking JDBC calls.
     pool.setMaximumPoolSize(config.poolSize)
+    // A request waits at most 5 s for a connection, then fails with StorageUnavailable.
     pool.setConnectionTimeout(5000L)
     // Migrations verify connectivity before serving; the pool itself can be opened lazily.
     pool.setInitializationFailTimeout(-1L)

@@ -15,7 +15,11 @@ object CatalogValidationSpec extends ZIOSpecDefault:
         FieldParsers.uuid("id", "1-1-1-1-1")(ProjectId.fromString).left.map(_.field) == Left("id"),
         FieldParsers.instant("from", "2026-12-04T11:30:00+01:00") == Right(date),
         FieldParsers.instant("to", "2026-02-29T00:00:00Z").isLeft,
-        FieldParsers.instant("to", Instant.MAX.toString).isLeft
+        FieldParsers.instant("to", Instant.MAX.toString).isLeft,
+        FieldParsers.instant("from", "0001-01-01T00:00:00Z").isRight,
+        FieldParsers.instant("to", "9999-12-31T23:59:59.999999999Z").isRight,
+        FieldParsers.instant("from", "0000-12-31T23:59:59Z").left.map(_.field) == Left("from"),
+        FieldParsers.instant("to", "+10000-01-01T00:00:00Z").left.map(_.field) == Left("to")
       )
     },
     test(
@@ -57,7 +61,12 @@ object CatalogValidationSpec extends ZIOSpecDefault:
           "slug"
         ),
         ProjectValidation.validate("Nom", Some("x" * 101), None).left.map(_.field) == Left("slug"),
-        ProjectValidation.validate("!", None, None).left.map(_.field) == Left("slug"),
+        ProjectValidation.validate("!", None, None).left.map(_.field) == Left("name"),
+        ProjectValidation
+          .validate("日本語", None, None)
+          .left
+          .exists(error => error.field == "name" && error.message.contains("provide a slug")),
+        ProjectValidation.validate("日本語", Some("projet-japonais"), None).isRight,
         ProjectValidation.validate("Nom", None, Some("x" * 1001)).left.map(_.field) == Left(
           "description"
         )

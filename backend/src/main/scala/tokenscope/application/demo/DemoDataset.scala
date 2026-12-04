@@ -1,20 +1,24 @@
 package tokenscope.application.demo
 
-import java.time.{Instant, LocalDate}
-import java.time.ZoneOffset.UTC
+import java.time.{Duration, Instant}
 import tokenscope.application.catalog.DefaultCatalog
 import tokenscope.domain.model.*
 import tokenscope.domain.pricing.CostCalculator
 
 final case class DemoData(projects: List[Project], models: List[Model], requests: List[AIRequest])
 
+/** Deterministic demonstration dataset (PRD FR-09): 4 projects × 30 days × 4 requests = 480 rows,
+  * all with the `DEMO` source. Its values come from a seeded generator, never from real usage.
+  */
 object DemoDataset:
   private val days = 30
   private val requestsPerDayAndProject = 4
   private val seed = 8073143L
+  private val secondsPerDay = 86400L
 
-  def generate(today: LocalDate): DemoData =
-    val oldest = today.minusDays(days - 1).atStartOfDay().toInstant(UTC)
+  /** Every row lies in the 30 days that end at `now`, so the dashboard never shows future usage. */
+  def generate(now: Instant): DemoData =
+    val oldest = now.minus(Duration.ofDays(days.toLong))
     val projects = List(
       "demo-chatbot" -> "Demo Chatbot",
       "demo-rag-assistant" -> "Demo RAG Assistant",
@@ -39,9 +43,9 @@ object DemoDataset:
         val selected = allModels((choice % allModels.size).toInt)
         val usage = Option.when(usageSample % 100 >= 5)(tokens(selected, counts))
         val status = if statusSample % 100 < 8 then RequestStatus.Error else RequestStatus.Success
-        val at =
-          today.minusDays(offset.toLong).atStartOfDay().toInstant(UTC).plusSeconds(counts % 86400)
-        // The relative slot is stable even if the demo is reloaded on a different UTC date.
+        // At most one day before `now - offset days`: never after the load, never before `oldest`.
+        val at = now.minus(Duration.ofDays(offset.toLong)).minusSeconds(counts % secondsPerDay)
+        // The ID depends only on the relative slot, so a later reload inserts nothing new.
         val id = RequestId(DeterministicUuid.from(s"demo:${project.slug}:$offset:$index"))
         val row = AIRequest(
           id,

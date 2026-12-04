@@ -8,13 +8,15 @@ import tokenscope.domain.ingest.ImportedModel
 import tokenscope.domain.model.{Model, ModelId, ModelPricing, ProviderId}
 import zio.{IO, URLayer, ZIO, ZLayer}
 
+/** Models in PostgreSQL, unique by ID and by (provider, technical identifier). */
 final class PostgresModelRepository(database: Database) extends ModelRepository:
   private val insert =
     """INSERT INTO models (id, provider_id, name, model_identifier, input_price_per_million,
       |  output_price_per_million, cache_read_price_per_million, cache_write_price_per_million,
       |  created_at, updated_at)
       |VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""".stripMargin
-  private val ordering = " ORDER BY model_identifier, id"
+  // Byte order, as in memory mode: a locale collation could sort case and hyphens differently.
+  private val ordering = " ORDER BY model_identifier COLLATE \"C\", id"
 
   def list(providerId: Option[ProviderId]): IO[AppError, List[Model]] =
     database.transaction { connection =>
@@ -53,6 +55,8 @@ final class PostgresModelRepository(database: Database) extends ModelRepository:
       }
     }
 
+  // Insert-or-ignore, then read: the unique constraint picks one creator among concurrent imports,
+  // and every caller reads the same stored row.
   def findOrCreate(
       providerId: ProviderId,
       identifier: String,

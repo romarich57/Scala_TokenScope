@@ -3,12 +3,19 @@ package tokenscope.domain.ingest
 import zio.json.*
 import LogMetadata.*
 
+/** What a Codex session has told so far: the current model and directory (from `turn_context`) and
+  * the cumulative total of the last accepted `token_count` event.
+  */
 final case class CodexParseState(
     model: Option[String] = None,
     cwd: Option[String] = None,
     lastTotal: Long = 0L
 )
 
+/** Reads a Codex session log (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) line by line. Unlike
+  * Claude Code lines, a Codex line needs the context of earlier lines, so the parser is a pure step
+  * function used in a fold over the file.
+  */
 object CodexLogParser:
   private final case class Context(model: Option[String], cwd: Option[String]) derives JsonDecoder
   private final case class Turn(payload: Context) derives JsonDecoder
@@ -66,8 +73,10 @@ object CodexLogParser:
       sessionId: String
   ): Either[ParseError, (CodexParseState, Option[ImportedUsage])] =
     event.payload.info match
-      case None                                                   => Right((state, None))
-      case Some(counts) if counts.total.tokens < 0                => Left(ParseError.InvalidTokens)
+      case None                                    => Right((state, None))
+      case Some(counts) if counts.total.tokens < 0 => Left(ParseError.InvalidTokens)
+      // Codex can repeat a `token_count` event without a new call: only an increase of the
+      // cumulative total means a new call.
       case Some(counts) if counts.total.tokens <= state.lastTotal => Right((state, None))
       case Some(counts)                                           =>
         for

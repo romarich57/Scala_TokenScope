@@ -8,6 +8,9 @@ import zio.http.codec.{Doc, PathCodec}
 import zio.http.endpoint.Endpoint
 import zio.http.endpoint.openapi.{OpenAPIGen, SwaggerUI}
 
+/** Swagger UI on /docs and the OpenAPI document on /openapi.json, both generated from the endpoint
+  * definitions so the documentation cannot drift from the routes.
+  */
 object ApiDocs:
   private val title = "TokenScope API"
   private val swagger = Endpoint(RoutePattern.GET / "docs")

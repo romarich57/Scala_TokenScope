@@ -7,11 +7,17 @@ import zio.http.codec.*
 import zio.http.endpoint.{AuthType, Endpoint}
 import zio.schema.{Schema, derived}
 
+/** Body shared by every error response (PRD §12): a stable code for clients, a readable message and
+  * string details such as the invalid field.
+  */
 final case class ErrorDetail(code: String, message: String, details: Map[String, String])
     derives Schema
 final case class ErrorResponse(error: ErrorDetail) derives Schema
 private[api] final case class ApiFailure(status: Status, body: ErrorResponse)
 
+/** Maps application errors and codec failures to HTTP statuses and the shared error body. Internal
+  * causes (database messages, stack traces) are logged at most, never sent to the client.
+  */
 private[api] object ApiErrors:
   private val invalid = Status.BadRequest
   private val notFound = Status.NotFound
@@ -29,8 +35,11 @@ private[api] object ApiErrors:
     val codecs = (List(internal, unavailable) ++ statuses).distinct.map(failureCodec).reduce(_ | _)
     endpoint.copy(error = codecs, codecError = codecFailure(invalid) | codecFailure(internal))
 
+  /** Turns the typed errors of a service call into HTTP failures. */
   def map[R, A](effect: ZIO[R, AppError, A]): ZIO[R, ApiFailure, A] = effect.mapError(from)
 
+  // A defect becomes a generic 500 and its cause is only logged. An interruption (client gone,
+  // shutdown) is propagated instead of being reported as a failure.
   def unexpected(cause: Cause[Nothing]): ZIO[Any, Nothing, Response] =
     if cause.isInterruptedOnly then ZIO.interrupt
     else ZIO.logErrorCause("HTTP request failed unexpectedly", cause).as(respond(internalFailure))
@@ -87,6 +96,7 @@ private[api] object ApiErrors:
         "Too many matching requests; narrow the filters",
         "limit" -> limit.toString
       )
+    // The database message is dropped so connection details never reach the client.
     case AppError.StorageUnavailable(_) =>
       failure(unavailable, "DATABASE_UNAVAILABLE", "Storage is unavailable")
 
@@ -108,6 +118,8 @@ private[api] object ApiErrors:
       ApiFailure(status, body)
     )(error => Either.cond(error.status == status, error.body, "Different error status"))
 
+  // Query and body decoding errors raised by ZIO HTTP reuse the validation error body, so clients
+  // handle one format whatever layer rejected the input.
   private def codecFailure(status: Status): HttpCodec[HttpCodecType.ResponseType, HttpCodecError] =
     (errorContent ++ StatusCodec.status(status)).transformOrFailRight[HttpCodecError](body =>
       HttpCodecError.CustomError(body.error.code, body.error.message)

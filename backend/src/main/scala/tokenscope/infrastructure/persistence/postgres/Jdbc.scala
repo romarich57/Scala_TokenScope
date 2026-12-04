@@ -8,6 +8,9 @@ import java.time.temporal.ChronoUnit.MICROS
 import scala.util.Using
 import tokenscope.domain.model.ModelPricing
 
+/** Small JDBC helpers: statements and result sets are always closed, and SQL `NULL` maps to `None`.
+  * Every call must run inside `Database.transaction`, which provides the blocking thread.
+  */
 private[postgres] object Jdbc:
   type Bind = PreparedStatement => Unit
 
@@ -42,6 +45,8 @@ private[postgres] object Jdbc:
   def instant(statement: PreparedStatement, index: Int, value: Instant): Unit =
     statement.setObject(index, value.atOffset(UTC))
 
+  // PostgreSQL keeps microseconds. Truncating explicitly makes the stored value predictable, and
+  // read filters round their bounds up to the same grid (see RequestSql).
   def writeInstant(statement: PreparedStatement, index: Int, value: Instant): Unit =
     instant(statement, index, value.truncatedTo(MICROS))
 
@@ -59,6 +64,7 @@ private[postgres] object Jdbc:
       statement.setBigDecimal(index, v.bigDecimal)
     )
 
+  // `BigDecimal.exact` keeps the stored NUMERIC digits; no binary floating point is involved.
   def decimal(rows: ResultSet, column: String): Option[BigDecimal] =
     Option(rows.getBigDecimal(column)).map(BigDecimal.exact)
 

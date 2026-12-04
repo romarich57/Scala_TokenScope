@@ -5,10 +5,14 @@ import tokenscope.domain.error.AppError
 import tokenscope.domain.model.{Provider, ProviderId}
 import zio.{IO, URLayer, ZLayer}
 
+/** Providers in PostgreSQL. They are only created by the catalogue, with `insertIfAbsent`. */
 final class PostgresProviderRepository(database: Database) extends ProviderRepository:
   def list: IO[AppError, List[Provider]] =
+    // Byte order, as in memory mode, whatever the database locale.
     database.transaction(connection =>
-      Jdbc.query(connection, "SELECT * FROM providers ORDER BY slug")(Jdbc.noParameters)(
+      Jdbc.query(connection, "SELECT * FROM providers ORDER BY slug COLLATE \"C\"")(
+        Jdbc.noParameters
+      )(
         Jdbc.all(_)(RowMappers.provider)
       )
     )

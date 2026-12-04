@@ -7,6 +7,9 @@ import tokenscope.domain.validation.PricingInput
 import zio.schema.{Schema, derived}
 import zio.schema.annotation.optionalField
 
+/** Amounts are sent as JSON strings: a JSON number may be read as a binary float by a client and
+  * lose precision. Costs keep their 12 decimals; prices drop trailing zeros.
+  */
 private[api] object WireNumbers:
   def cost(value: BigDecimal): String = value.setScale(12).bigDecimal.toPlainString
   def plain(value: BigDecimal): String = value.bigDecimal.stripTrailingZeros.toPlainString

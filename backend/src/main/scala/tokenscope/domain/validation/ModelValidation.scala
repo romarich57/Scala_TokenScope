@@ -18,6 +18,9 @@ final case class ValidModel(
     pricing: Option[ModelPricing]
 )
 
+/** Validation of a model and its prices. A model without prices is valid: its costs stay unknown
+  * until prices are set.
+  */
 object ModelValidation:
   def validate(
       providerId: String,

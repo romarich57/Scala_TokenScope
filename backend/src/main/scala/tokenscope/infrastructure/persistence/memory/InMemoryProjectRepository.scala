@@ -7,6 +7,9 @@ import tokenscope.domain.ingest.ImportedProject
 import tokenscope.domain.model.{Project, ProjectId}
 import zio.{IO, Ref, UIO, URLayer, ZLayer}
 
+/** Projects in the shared store. The ID, the slug and the local path are each unique, as the
+  * PostgreSQL constraints require.
+  */
 final class InMemoryProjectRepository(state: Ref[Store]) extends ProjectRepository:
   def list: UIO[List[Project]] =
     state.get.map(_.projects.valuesIterator.toList.sortBy(_.slug))
@@ -26,6 +29,9 @@ final class InMemoryProjectRepository(state: Ref[Store]) extends ProjectReposito
       else (true, add(store, project))
     }
 
+  // Lookup, slug allocation and insertion form one transition: 50 concurrent imports of the same
+  // working directory create a single project and all receive its ID (PRD test H). The exceptions
+  // below would signal a broken invariant (UUID v5 collision), not an expected error.
   def findOrCreateByPath(path: String, name: String, now: Instant): UIO[FoundOrCreated[Project]] =
     state.modify { store =>
       // Recompute the slug on every Ref retry from the same snapshot used for insertion.

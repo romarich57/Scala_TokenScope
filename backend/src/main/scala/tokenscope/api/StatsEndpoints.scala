@@ -8,6 +8,9 @@ import zio.http.codec.Doc
 import zio.http.endpoint.Endpoint
 import ApiWire.{json, prefix}
 
+/** Statistics endpoints. They only validate the query and format the result; every computation is
+  * done by the domain.
+  */
 object StatsEndpoints:
   private val path = prefix / "stats"
 

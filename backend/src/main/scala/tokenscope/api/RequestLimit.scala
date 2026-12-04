@@ -2,6 +2,9 @@ package tokenscope.api
 
 import zio.http.*
 
+/** Rejects bodies above 1 MiB with 413 before any decoding (PRD §12). A declared length is checked
+  * first; a streamed body is read with a bound, so an oversized upload never fills the memory.
+  */
 private[api] object RequestLimit:
   val maxBytes: Int = 1024 * 1024
 

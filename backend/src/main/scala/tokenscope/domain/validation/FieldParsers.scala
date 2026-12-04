@@ -5,10 +5,15 @@ import java.time.ZoneOffset.UTC
 import scala.util.Try
 import tokenscope.domain.error.AppError.Validation
 
+/** Shared parsers for raw request fields. Each failure names the JSON field, so the API can return
+  * it in the error details without guessing.
+  */
 object FieldParsers:
   private val decimalPattern = "[0-9]+(?:\\.[0-9]+)?".r
-  private val earliestUtc = LocalDate.MIN.atStartOfDay().toInstant(UTC)
-  private val latestUtc = LocalDate.MAX.atTime(23, 59, 59, 999999999).toInstant(UTC)
+  // Four-digit years only: every accepted instant then has a UTC calendar date, round-trips through
+  // PostgreSQL and is printed back as plain ISO-8601, without the "+" sign used beyond year 9999.
+  private val earliestUtc = LocalDate.of(1, 1, 1).atStartOfDay().toInstant(UTC)
+  private val latestUtc = LocalDate.of(9999, 12, 31).atTime(23, 59, 59, 999999999).toInstant(UTC)
 
   def optional[A, B](raw: Option[A])(
       parse: A => Either[Validation, B]
@@ -21,11 +26,13 @@ object FieldParsers:
     parse(raw).toRight(Validation(field, "Must be a UUID"))
 
   def instant(field: String, raw: String): Either[Validation, Instant] =
-    // Every accepted instant must also have a UTC calendar date for daily statistics.
     Try(Instant.parse(raw)).toOption
       .filter(value => !value.isBefore(earliestUtc) && !value.isAfter(latestUtc))
-      .toRight(Validation(field, "Must be an ISO-8601 instant with a valid UTC date"))
+      .toRight(Validation(field, "Must be an ISO-8601 instant between years 0001 and 9999"))
 
+  /** Prices arrive as JSON strings, never as numbers, so no binary floating point is involved. The
+    * bounds match the `NUMERIC(18,8)` price columns.
+    */
   def amount(field: String, raw: String): Either[Validation, BigDecimal] =
     Option
       .when(decimalPattern.matches(raw))(BigDecimal(raw))

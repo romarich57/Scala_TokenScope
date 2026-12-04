@@ -2,6 +2,7 @@ package tokenscope.domain.analytics
 
 import tokenscope.domain.model.{ProjectId, RequestView}
 
+/** Totals grouped by provider, model or project, from the same list of rows as the summary. */
 object Breakdowns:
   def byProvider(views: List[RequestView]): List[Breakdown[ProviderKey]] =
     aggregate(views)(_.providerId, _.value.toString) { view =>
@@ -35,6 +36,8 @@ object Breakdowns:
         (stableId(id), Breakdown(key, name, metrics))
       }
     }
+    // Most expensive first, then most tokens; name and ID make the order total, so equal groups are
+    // always listed in the same order.
     val order = Ordering.Tuple4(using
       Ordering[BigDecimal].reverse,
       Ordering[BigInt].reverse,

@@ -11,10 +11,14 @@ import tokenscope.infrastructure.persistence.memory.*
 import tokenscope.infrastructure.persistence.postgres.*
 import zio.{ULayer, URLayer, ZLayer}
 
+/** Composition root: the only place that chooses concrete implementations. The services depend on
+  * the repository traits, so the memory and PostgreSQL modes share every line of business code.
+  */
 object AppLayers:
   type Repositories = ProviderRepository & ModelRepository & ProjectRepository & AIRequestRepository
   type Live = Repositories & ApiRoutes.Services
 
+  // One `Ref[Store]` shared by the four memory repositories, so a write can check all of them.
   private val memoryRepositories: ULayer[Repositories] = Store.layer >>> (
     InMemoryProviderRepository.layer ++ InMemoryModelRepository.layer ++
       InMemoryProjectRepository.layer ++ InMemoryAIRequestRepository.layer

@@ -134,7 +134,7 @@ object ImportServiceContract:
         yield result
       }
     },
-    test("a failed file is not marked unchanged and can be retried") {
+    test("an unreadable file does not fail the import and is read again next time") {
       ZIO.scoped {
         for
           home <- SessionFixtures.scoped
@@ -153,16 +153,21 @@ object ImportServiceContract:
                 })
           result <- withImport(unreliable) { service =>
             for
-              failure <- service.runOnce.either
+              first <- service.runOnce
               status <- service.status
               retried <- service.runOnce
             yield assertTrue(
-              failure.isLeft,
-              status.lastReport.isEmpty,
+              first.sources.headOption.exists(report =>
+                report.filesScanned == 1 && report.imported == 0
+              ),
+              first.sources.lastOption.exists(_.imported == 2),
+              status.lastReport.contains(first),
               !status.running,
               retried.sources.headOption.exists(report =>
-                report.filesScanned == 1 && report.imported == 2
-              )
+                report.filesScanned == 1 && report.filesSkippedUnchanged == 0 &&
+                  report.imported == 2
+              ),
+              retried.sources.lastOption.exists(_.filesSkippedUnchanged == 1)
             )
           }
         yield result

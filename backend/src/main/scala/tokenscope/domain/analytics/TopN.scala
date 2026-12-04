@@ -2,6 +2,9 @@ package tokenscope.domain.analytics
 
 import tokenscope.domain.model.{RankingMetric, RequestView}
 
+/** The N models with the highest total tokens, total cost or request count, or with the lowest
+  * average latency. Only rows where the metric is known are counted.
+  */
 object TopN:
   def rank(views: List[RequestView], metric: RankingMetric, n: Int): List[RankingEntry] =
     val sample = sampleFor(metric)

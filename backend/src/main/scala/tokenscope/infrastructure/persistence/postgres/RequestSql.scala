@@ -5,6 +5,9 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit.MICROS
 import tokenscope.domain.model.{RequestFilters, SortField, SortOrder}
 
+/** SQL fragments for reading consumptions. Filter values are always bound as parameters; only fixed
+  * text from this file is concatenated into the query.
+  */
 private[postgres] object RequestSql:
   val joins: String =
     """ FROM ai_requests r
@@ -17,9 +20,12 @@ private[postgres] object RequestSql:
       |v.name AS provider_name, m.model_identifier, m.name AS model_name""".stripMargin
 
   private type Argument = (PreparedStatement, Int) => Unit
+
+  /** A `WHERE` clause and the binding of its parameters, kept together so their order matches. */
   final class Where private[RequestSql] (parts: List[(String, Argument)]):
     def sql: String = if parts.isEmpty then "" else parts.map(_._1).mkString(" WHERE ", " AND ", "")
 
+    /** Binds the filter values and returns the index of the next free parameter. */
     def bind(statement: PreparedStatement): Int =
       parts.iterator.zipWithIndex.foreach { case ((_, set), index) => set(statement, index + 1) }
       parts.size + 1

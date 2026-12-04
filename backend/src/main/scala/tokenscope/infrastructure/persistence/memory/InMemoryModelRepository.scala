@@ -7,12 +7,14 @@ import tokenscope.domain.ingest.ImportedModel
 import tokenscope.domain.model.{Model, ModelId, ModelPricing, ProviderId}
 import zio.{IO, Ref, UIO, URLayer, ZLayer}
 
+/** Models in the shared store, unique by ID and by (provider, technical identifier). */
 final class InMemoryModelRepository(state: Ref[Store]) extends ModelRepository:
   def list(providerId: Option[ProviderId]): UIO[List[Model]] =
     state.get.map(
       _.models.valuesIterator
         .filter(model => providerId.forall(_ == model.providerId))
         .toList
+        // String order of the canonical UUID text matches PostgreSQL's byte order of UUIDs.
         .sortBy(model => (model.modelIdentifier, model.id.value.toString))
     )
 
@@ -51,6 +53,8 @@ final class InMemoryModelRepository(state: Ref[Store]) extends ModelRepository:
       else add(store, model).map(next => (true, next))
     }
 
+  // One transition, so concurrent imports discover a new model once. An existing model, including a
+  // catalogue entry, is returned unchanged: its configured prices are never reset.
   def findOrCreate(
       providerId: ProviderId,
       identifier: String,

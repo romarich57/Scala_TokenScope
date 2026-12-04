@@ -27,10 +27,10 @@ Le backend utilise Scala 3, ZIO 2, ZIO HTTP, ZIO Schema, ZIO Streams et zio-json
 
 Prérequis : Git et Docker avec le plugin Compose pour le lancement complet du backend. Le mode mémoire hors Docker demande un JDK 21 ou plus récent et le lanceur sbt. Les exemples utilisent un shell compatible POSIX et `curl` ; l'exemple d'écriture utilise aussi `jq`.
 
-Remplacez `URL_DU_DEPOT` par l'adresse du dépôt auquel vous avez accès. Aucune clé API ni création de base préalable n'est nécessaire.
+Aucune clé API ni création de base préalable n'est nécessaire.
 
 ```bash
-git clone URL_DU_DEPOT TokenScope
+git clone https://github.com/romarich57/Scala_TokenScope.git TokenScope
 cd TokenScope
 ```
 
@@ -95,7 +95,7 @@ curl -fsS -X POST "$BASE_URL/api/v1/imports/local"
 curl -fsS "$BASE_URL/api/v1/imports/local/status"
 ```
 
-Le backend lit les journaux Claude Code sous `~/.claude/projects` et les fichiers `rollout-*.jsonl` de Codex sous `~/.codex/sessions`. Il n'extrait que les métadonnées nécessaires : compteurs, modèle, date et dossier de travail. Les prompts, réponses et fichiers d'authentification ne sont ni extraits ni stockés. Compose monte uniquement les deux sous-dossiers de sessions, en lecture seule. Configurez `HOST_CLAUDE_DIR` et `HOST_CODEX_DIR` pour changer les dossiers hôte, ou `CLAUDE_HOME` et `CODEX_HOME` hors Docker. Un dossier source absent n'empêche pas l'autre import.
+Le backend lit les journaux Claude Code sous `~/.claude/projects` et les fichiers `rollout-*.jsonl` de Codex sous `~/.codex/sessions`. Il n'extrait que les métadonnées nécessaires : compteurs, modèle, date et dossier de travail. Les prompts, réponses et fichiers d'authentification ne sont ni extraits ni stockés. Compose monte uniquement les deux sous-dossiers de sessions, en lecture seule. Configurez `HOST_CLAUDE_DIR` et `HOST_CODEX_DIR` pour changer les dossiers hôte, ou `CLAUDE_HOME` et `CODEX_HOME` hors Docker. Un dossier source absent n'empêche pas l'autre import. Un fichier illisible n'interrompt pas l'import : il est relu à l'import suivant.
 
 `IMPORT_INTERVAL` est vide par défaut. Par exemple, `5m` lance un import au démarrage puis toutes les cinq minutes après la fin de la tentative précédente. L'import manuel reste possible hors d'une exécution en cours. Les modèles absents du catalogue sont créés sans tarif ; renseignez leurs prix pour calculer le coût des futures consommations.
 
@@ -125,7 +125,7 @@ jq -n --arg id "$PROJECT_ID" --arg at "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
     -H 'Content-Type: application/json' --data-binary @-
 ```
 
-La réponse inclut l'identifiant, `version: 1` et `"costUsd":"0.014000000000"` avec les tarifs initiaux. Pour modifier ou supprimer cette ligne, envoyez la dernière version lue via `expectedVersion`.
+La réponse inclut l'identifiant, `version: 1` et `"costUsd":"0.014000000000"` avec les tarifs initiaux. Les compteurs sont regroupés dans `usage` et les tarifs appliqués dans `pricing` ; chacun vaut `null` lorsqu'il est inconnu. Pour modifier ou supprimer cette ligne, envoyez la dernière version lue via `expectedVersion`.
 
 ### Arrêter Compose
 
@@ -151,7 +151,20 @@ Les effets restent explicites : le [service des consommations](backend/src/main/
 
 ## Concurrence et intégrité
 
-Deux insertions ne doivent ni se perdre ni créer un doublon. En mémoire, [le repository](backend/src/main/scala/tokenscope/infrastructure/persistence/memory/InMemoryAIRequestRepository.scala) vérifie puis écrit dans un même `Ref.modify` sur l'état immuable. PostgreSQL garantit les clés et contraintes dans [la migration V1](backend/src/main/resources/db/migration/V1__create_tables.sql) et conditionne les écritures à la version dans [le repository JDBC](backend/src/main/scala/tokenscope/infrastructure/persistence/postgres/PostgresAIRequestRepository.scala). Si deux clients modifient la version 1, un seul obtient la version 2 ; l'autre reçoit un conflit `409`. Les statistiques utilisent un seul instantané borné. À l'import, [un sémaphore](backend/src/main/scala/tokenscope/application/service/ImportService.scala) refuse une seconde exécution et les identifiants déterministes évitent les doublons à la relecture.
+Plusieurs clients HTTP, l'import manuel et l'import périodique peuvent écrire en même temps. Si deux écritures lisent le même état puis enregistrent chacune leur résultat, la seconde efface la première (mise à jour perdue) ; deux insertions du même identifiant pourraient aussi créer un doublon. Chaque opération qui vérifie puis écrit est donc atomique.
+
+**En mémoire.** L'état est une valeur immuable placée dans un `Ref`. [`Ref.modify`](backend/src/main/scala/tokenscope/infrastructure/persistence/memory/StoreWrites.scala) lit l'état courant, calcule la transition, puis publie le nouvel état par compare-and-set : si une autre fibre a publié entre-temps, la transition est recalculée sur l'état le plus récent. La vérification (doublon, version) et l'écriture forment ainsi une seule opération, sans verrou. Un `get` suivi d'un `set` laisserait deux fibres partir du même état, et le second `set` effacerait le premier. Comme la transition peut être rejouée, c'est une fonction pure : ni horloge, ni journalisation, ni valeur aléatoire à l'intérieur.
+
+**Sur PostgreSQL.** La base garantit les invariants, même entre plusieurs processus :
+
+- les clés primaires et les contraintes d'unicité de [la migration V1](backend/src/main/resources/db/migration/V1__create_tables.sql) (identifiant, slug, chemin local, couple fournisseur et modèle) refusent un doublon ; l'erreur devient un `409` ;
+- verrouillage optimiste : chaque consommation porte une `version`. [La modification](backend/src/main/scala/tokenscope/infrastructure/persistence/postgres/PostgresAIRequestRepository.scala) est une seule requête `UPDATE … SET version = version + 1 WHERE id = ? AND version = ?`. Une seconde transaction sur la même ligne attend le verrou de ligne, puis PostgreSQL réévalue la condition sur la ligne validée : la version a changé, aucune ligne n'est modifiée et le client reçoit `409 VERSION_CONFLICT`. La suppression suit la même règle. Aucun verrou n'est conservé entre la lecture et l'écriture du client ;
+- la découverte d'un projet ou d'un modèle à l'import utilise `INSERT … ON CONFLICT DO NOTHING`, puis relit la ligne gagnante : 50 imports simultanés du même dossier créent un seul projet (test H) ;
+- une page de la liste et son total viennent de la même requête (`count(*) OVER ()`). Les statistiques et l'export sont calculés sur le résultat d'une seule requête, borné à 100 000 lignes.
+
+**À l'import.** [Un sémaphore à un permis](backend/src/main/scala/tokenscope/application/service/ImportService.scala) n'autorise qu'un import à la fois. `tryWithPermit` refuse immédiatement un second import (`409 IMPORT_ALREADY_RUNNING`) au lieu de le mettre en attente ; l'import périodique passe alors son tour. Les fichiers sont analysés en parallèle, quatre au plus, avec `foreachPar`. Chaque consommation importée reçoit un UUID v5 calculé à partir d'une clé stable de son entrée de journal : relire un fichier ne réinsère rien.
+
+**Pourquoi deux stockages.** PostgreSQL est le stockage par défaut : les données sont durables et les contraintes sont vérifiées par la base dans des transactions. Le mode mémoire (`STORAGE=memory`) démarre sans Docker ni base, pour un essai rapide ; ses données disparaissent à l'arrêt et il ne sert qu'un seul processus. Les deux implémentations passent les mêmes suites de contrat ([consommations](backend/src/test/scala/tokenscope/application/repository/AIRequestRepositoryContract.scala), [catalogue et projets](backend/src/test/scala/tokenscope/application/repository/CatalogRepositoryContract.scala), [import](backend/src/test/scala/tokenscope/application/repository/ImportRepositoryContract.scala)) : l'API se comporte de la même façon avec l'un ou l'autre.
 
 | Tests PRD | Ce qu'ils vérifient | Fichier |
 |---|---|---|

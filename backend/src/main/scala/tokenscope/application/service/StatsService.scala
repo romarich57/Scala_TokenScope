@@ -8,6 +8,7 @@ import tokenscope.domain.error.AppError
 import tokenscope.domain.model.*
 import zio.{Clock, IO, UIO, URLayer, ZIO, ZLayer}
 
+/** Everything `GET /api/v1/stats` returns, computed from one snapshot of the matching rows. */
 final case class StatsReport(
     summary: Summary,
     daily: List[DailyPoint],
@@ -16,6 +17,10 @@ final case class StatsReport(
     byProject: List[Breakdown[ProjectId]]
 )
 
+/** Statistics, rankings and CSV export. Each call reads the matching consumptions once, then runs
+  * pure domain functions on that list. All results therefore describe the same set of rows, even
+  * while other clients insert data (PRD test E).
+  */
 final class StatsService(
     requests: AIRequestRepository,
     projectsRepository: ProjectRepository,
@@ -57,8 +62,9 @@ final class StatsService(
 
   def exportDate: UIO[LocalDate] = Clock.instant.map(LocalDate.ofInstant(_, UTC))
 
+  // Reads at most `limit + 1` rows: one extra row proves the limit is exceeded without counting the
+  // table, and memory use stays bounded (PRD §13.6). A separate count could race with inserts.
   private def snapshot(filters: RequestFilters): IO[AppError, List[RequestView]] =
-    // One bounded snapshot supplies every result; a separate count could race with inserts.
     requests
       .findViews(filters, limit + 1)
       .flatMap(rows =>

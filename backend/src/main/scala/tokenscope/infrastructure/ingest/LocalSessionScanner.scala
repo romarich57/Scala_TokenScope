@@ -12,6 +12,12 @@ import tokenscope.infrastructure.config.ImportConfig
 import zio.{IO, ZIO, URLayer, ZLayer}
 import zio.stream.{Stream, ZPipeline, ZStream}
 
+/** Reads session logs from `CLAUDE_HOME/projects` and `CODEX_HOME/sessions`.
+  *
+  * Privacy: only `*.jsonl` files (and, for Codex, `rollout-*.jsonl`) under those two directories
+  * are opened, so authentication files such as `auth.json` are never read. Symbolic links are not
+  * followed, so a link cannot redirect the import to another file.
+  */
 final class LocalSessionScanner(config: ImportConfig) extends SessionScanner:
   private val noLinks = LinkOption.NOFOLLOW_LINKS
 
@@ -31,6 +37,8 @@ final class LocalSessionScanner(config: ImportConfig) extends SessionScanner:
               .flatMap(path =>
                 attributes(path).filter(_.isRegularFile).map { info =>
                   val relative = root.relativize(path)
+                  // Fallback project when a Claude Code entry has no `cwd`: the directory that holds
+                  // the session under `projects/`.
                   val project =
                     if relative.getNameCount > 1 then root.resolve(relative.getName(0)) else root
                   SessionFile(
@@ -52,6 +60,8 @@ final class LocalSessionScanner(config: ImportConfig) extends SessionScanner:
       if parent.toRealPath() != parent then throw IOException("Session directory has changed")
       Files.newInputStream(file.path, noLinks)
     }
+    // Read only the bytes that existed at scan time, matching the recorded fingerprint. A line still
+    // being written at that moment is cut, parsed as invalid, and read whole on the next import.
     (ZStream
       .fromInputStreamZIO(input)
       .take(file.fingerprint.size) >>> ZPipeline.utf8Decode >>> ZPipeline.splitLines)

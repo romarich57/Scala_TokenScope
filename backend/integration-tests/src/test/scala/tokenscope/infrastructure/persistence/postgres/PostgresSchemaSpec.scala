@@ -2,7 +2,11 @@ package tokenscope.infrastructure.persistence.postgres
 
 import java.sql.SQLException
 import tokenscope.application.ingest.ImportServiceContract
-import tokenscope.application.repository.{AIRequestRepositoryContract, ImportRepositoryContract}
+import tokenscope.application.repository.{
+  AIRequestRepositoryContract,
+  CatalogRepositoryContract,
+  ImportRepositoryContract
+}
 import tokenscope.application.repository.RepositoryFixtures.*
 import tokenscope.domain.model.*
 import tokenscope.domain.pricing.CostCalculator
@@ -17,6 +21,7 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
       fresh = PostgresFixture.fresh(environment)
     yield suite("PostgreSQL 18")(
       AIRequestRepositoryContract.spec(fresh),
+      CatalogRepositoryContract.spec(fresh),
       ImportRepositoryContract.spec(fresh),
       ImportServiceContract.spec.provideLayer(fresh),
       PostgresConcurrency.spec.provideLayer(fresh),

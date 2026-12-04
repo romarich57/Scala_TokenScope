@@ -8,6 +8,7 @@ import tokenscope.domain.model.*
 import tokenscope.domain.pricing.CostCalculator
 import zio.{Chunk, IO, ZIO}
 
+/** Counters accumulated per file, then per source, for the import report. */
 private[application] final case class ImportCounts(
     imported: Long = 0,
     duplicates: Long = 0,
@@ -24,6 +25,7 @@ private[application] final case class ImportCounts(
       modelsCreated + other.modelsCreated
     )
 
+/** Persists one batch (at most 500 entries) of parsed log entries. */
 private[application] final class ImportBatch(
     projects: ProjectRepository,
     models: ModelRepository,
@@ -35,6 +37,9 @@ private[application] final class ImportBatch(
       now: Instant
   ): IO[AppError, ImportCounts] =
     // Resolve each distinct association once per bounded batch, using the stored model prices.
+    // Projects and models are found or created atomically by the repositories, so files of the
+    // same directory imported in parallel share one project. Each row's UUID v5 comes from its
+    // deduplication key: re-reading a file yields the same IDs, which the insertion skips.
     for
       owners <- ZIO
         .foreach(entries.map(_.projectPath).distinct)(path =>

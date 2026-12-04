@@ -1702,15 +1702,19 @@ Exemple :
   "id": "70deab68-fb61-4c8f-a01a-6120e57bdd06",
   "projectId": "c0de9b16-9755-488b-ae50-284d26d3af18",
   "modelId": "79891c37-46d8-4589-b7ce-f95a8382d124",
-  "inputTokens": 1200,
-  "outputTokens": 350,
-  "cacheReadTokens": 0,
-  "cacheWriteTokens": 0,
-  "totalTokens": 1550,
-  "inputPricePerMillion": "2.00",
-  "outputPricePerMillion": "8.00",
-  "cacheReadPricePerMillion": null,
-  "cacheWritePricePerMillion": null,
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 350,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "totalTokens": 1550
+  },
+  "pricing": {
+    "inputPricePerMillion": "2",
+    "outputPricePerMillion": "8",
+    "cacheReadPricePerMillion": null,
+    "cacheWritePricePerMillion": null
+  },
   "costUsd": "0.005200000000",
   "latencyMs": 842,
   "status": "SUCCESS",
@@ -1720,7 +1724,7 @@ Exemple :
 }
 ```
 
-Les tarifs et le coût de cet exemple sont fictifs.
+Les tarifs et le coût de cet exemple sont fictifs. `usage` regroupe les compteurs et `pricing` les tarifs appliqués à la consommation ; chacun vaut `null` lorsqu'il est inconnu. La réponse contient aussi les noms du projet, du modèle et du fournisseur, ainsi que `createdAt` et `updatedAt`.
 
 ## 11.4. Liste des consommations
 

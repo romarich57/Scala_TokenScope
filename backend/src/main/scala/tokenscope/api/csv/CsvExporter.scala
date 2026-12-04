@@ -3,6 +3,9 @@ package tokenscope.api.csv
 import tokenscope.api.dto.WireNumbers
 import tokenscope.domain.model.RequestView
 
+/** Renders consumptions as RFC 4180 CSV: CRLF line endings, quoted cells when needed, an empty cell
+  * for an unknown value (never 0) and amounts as plain decimals.
+  */
 object CsvExporter:
   private val header = List(
     "id",
@@ -24,6 +27,7 @@ object CsvExporter:
     "latency_ms",
     "status"
   )
+  // A spreadsheet may run a cell starting with one of these characters as a formula (CSV injection).
   private val formulaPrefixes = Set('=', '+', '-', '@', '\t', '\r')
 
   def render(rows: List[RequestView]): String =

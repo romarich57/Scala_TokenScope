@@ -1,6 +1,10 @@
 package tokenscope.infrastructure.persistence.memory
 
-import tokenscope.application.repository.{AIRequestRepositoryContract, ImportRepositoryContract}
+import tokenscope.application.repository.{
+  AIRequestRepositoryContract,
+  CatalogRepositoryContract,
+  ImportRepositoryContract
+}
 import tokenscope.application.repository.RepositoryFixtures.Repositories
 import zio.{ULayer, ZLayer}
 import zio.test.*
@@ -13,5 +17,6 @@ object MemoryRepositorySpec extends ZIOSpecDefault:
 
   def spec = suite("Memory repositories")(
     AIRequestRepositoryContract.spec(repositories),
+    CatalogRepositoryContract.spec(repositories),
     ImportRepositoryContract.spec(repositories)
   )

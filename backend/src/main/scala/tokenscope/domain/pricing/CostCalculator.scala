@@ -3,6 +3,14 @@ package tokenscope.domain.pricing
 import scala.math.BigDecimal.RoundingMode
 import tokenscope.domain.model.{ModelPricing, TokenUsage}
 
+/** The single place where a cost is computed (PRD FR-05). Pure: same inputs, same result.
+  *
+  * cost = (input × inputPrice + output × outputPrice + cacheRead × readPrice + cacheWrite ×
+  * writePrice) / 1,000,000, rounded once to 12 decimals (HALF_UP).
+  *
+  * The cost is unknown (`None`) if the usage or the base prices are unknown, or if a cache counter
+  * is non-zero while its price is unknown. An unknown price never counts as free.
+  */
 object CostCalculator:
   private val tokensPerMillionScale = 6
   private val costScale = 12
@@ -29,6 +37,7 @@ object CostCalculator:
   private def charge(tokens: Long, price: BigDecimal): java.math.BigDecimal =
     BigDecimal(tokens).bigDecimal.multiply(price.bigDecimal)
 
+  // Zero cached tokens cost nothing even when the cache price is unknown.
   private def cacheCharge(
       tokens: Long,
       price: Option[BigDecimal]

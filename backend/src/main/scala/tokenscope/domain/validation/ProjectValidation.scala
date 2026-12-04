@@ -7,6 +7,7 @@ import tokenscope.domain.error.AppError.Validation
 
 final case class ValidProject(name: String, slug: String, description: Option[String])
 
+/** Validation of the project fields accepted by `POST /api/v1/projects`. */
 object ProjectValidation:
   private val slugPattern = "[a-z0-9]+(-[a-z0-9]+)*".r
 
@@ -17,7 +18,7 @@ object ProjectValidation:
   ): Either[Validation, ValidProject] =
     for
       validName <- validateName("name", name, maxLength = 100)
-      validSlug <- validateSlug("slug", slug.getOrElse(deriveSlug(validName)))
+      validSlug <- slug.fold(derivedSlug(validName))(validateSlug("slug", _))
       validDescription <- FieldParsers.optional(description) { value =>
         Either.cond(
           length(value) <= 1000,
@@ -27,6 +28,9 @@ object ProjectValidation:
       }
     yield ValidProject(validName, validSlug, validDescription)
 
+  /** Lowercase ASCII slug: accents are removed and every other run of characters becomes one
+    * hyphen. The result is empty when the name contains no ASCII letter or digit.
+    */
   def deriveSlug(name: String): String =
     Normalizer
       .normalize(name.toLowerCase(Locale.ROOT), NFD)
@@ -34,6 +38,15 @@ object ProjectValidation:
       .replaceAll("[^a-z0-9]+", "-")
       .stripPrefix("-")
       .stripSuffix("-")
+
+  // The client did not send a slug, so a failure is reported on the name it was derived from.
+  private def derivedSlug(name: String): Either[Validation, String] =
+    val derived = deriveSlug(name)
+    if derived.isEmpty then
+      Left(
+        Validation("name", "Contains no Latin letter or digit to build a slug from; provide a slug")
+      )
+    else validateSlug("name", derived)
 
   private[validation] def validateSlug(field: String, value: String): Either[Validation, String] =
     Either.cond(

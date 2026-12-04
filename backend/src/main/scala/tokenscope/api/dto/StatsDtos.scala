@@ -11,6 +11,9 @@ import tokenscope.domain.analytics.{
 import tokenscope.domain.model.RankingMetric
 import zio.schema.{Schema, derived}
 
+/** Token totals are BigInt because a sum of Long counters can exceed the Long range. knownCostUsd
+  * only adds the requests whose cost is known; requestsWithCost tells how many they are.
+  */
 final case class SummaryResponse(
     requestCount: Long,
     requestsWithUsage: Long,

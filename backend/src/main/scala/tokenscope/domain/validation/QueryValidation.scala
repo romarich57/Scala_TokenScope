@@ -23,6 +23,7 @@ final case class PageInput(
 
 final case class TopQuery(metric: RankingMetric, n: Int)
 
+/** Validation of the query parameters shared by history, statistics and export. */
 object QueryValidation:
   private val defaultPageSize = 20
   private val maxPageSize = 100
@@ -45,6 +46,7 @@ object QueryValidation:
       )
       from <- optional(raw.from)(instant("from", _))
       to <- optional(raw.to)(instant("to", _))
+      // The period is [from, to): equal bounds would select nothing, so they are rejected too.
       _ <- Either.cond[Validation, Unit](
         from.forall(start => to.forall(start.isBefore)),
         (),
