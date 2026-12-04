@@ -2,11 +2,11 @@
 
 **Suivez votre consommation de tokens IA et son coût, en local.**
 
-TokenScope centralise les consommations de modèles d'IA (OpenAI, Anthropic, modèles locaux, etc.), calcule leur coût estimé et les présente dans un tableau de bord. Il peut aussi importer automatiquement l'usage de Claude Code et de Codex à partir de leurs journaux locaux.
+TokenScope centralise les consommations de modèles d'IA (OpenAI, Anthropic, modèles locaux, etc.) et calcule leur coût estimé. Le tableau de bord et l'import des journaux locaux de Claude Code et de Codex sont prévus.
 
 Projet universitaire de programmation fonctionnelle en Scala.
 
-> **État du projet :** en cours de développement. Le backend démarre et expose `/health` et Swagger ; les fonctionnalités métier et le frontend sont en cours de réalisation. Ce README sera complété selon le [PRD §19](docs/PRD.md#19-readme-attendu).
+> **État du projet :** l'API en mémoire gère les consommations, le catalogue, les projets et les statistiques. Elle propose un export CSV et des données de démonstration à charger sur demande. PostgreSQL, l'import local et le frontend restent à réaliser. Ce README sera complété selon le [PRD §19](docs/PRD.md#19-readme-attendu).
 
 ## Organisation du repository
 
@@ -31,10 +31,12 @@ Prérequis : JDK 21+ et sbt.
 ```bash
 cd backend
 STORAGE=memory sbt run     # API sur http://localhost:8080, sans base de données
-sbt test                   # tests unitaires
+sbt test                   # tests unitaires, de concurrence et d'API en mémoire
 ```
 
 - Santé : <http://localhost:8080/health>
+- Stockage prêt : <http://localhost:8080/health/ready>
 - Documentation interactive de l'API : <http://localhost:8080/docs>
+- Contrat OpenAPI : <http://localhost:8080/openapi.json>
 
 Le lancement complet avec PostgreSQL et le frontend (`docker compose up --build`) sera disponible prochainement.

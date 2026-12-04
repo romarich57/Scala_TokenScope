@@ -1,0 +1,42 @@
+package tokenscope.api
+
+import tokenscope.application.demo.DemoService
+import tokenscope.application.service.*
+import zio.{NonEmptyChunk, UIO}
+import zio.http.*
+import zio.http.codec.CodecConfig
+import zio.schema.codec.JsonCodec
+
+object ApiRoutes:
+  type Services = RequestService & StatsService & ProjectService & ProviderService & ModelService &
+    DemoService
+
+  def routes(
+      storage: String,
+      ready: UIO[Boolean],
+      origins: Set[String]
+  ): Routes[Services, Nothing] =
+    val cors = Middleware.cors(
+      Middleware.CorsConfig(
+        allowedOrigin = origin =>
+          Option.when(origins.contains(Header.Origin.render(origin)))(
+            Header.AccessControlAllowOrigin.Specific(origin)
+          ),
+        allowCredentials = Header.AccessControlAllowCredentials.DoNotAllow,
+        exposedHeaders =
+          Header.AccessControlExposeHeaders.Some(NonEmptyChunk("Content-Disposition"))
+      )
+    )
+    // Unknown values and empty collections are explicit in responses; optional input fields may be omitted.
+    val codecs = CodecConfig(
+      explicitEmptyCollections = JsonCodec.ExplicitConfig(encoding = true, decoding = false),
+      explicitNulls = JsonCodec.ExplicitConfig(encoding = true, decoding = true),
+      rejectExtraFields = true
+    )
+    val api =
+      RequestEndpoints.routes ++ CsvEndpoints.routes ++ StatsEndpoints.routes ++ ProjectEndpoints.routes ++
+        ProviderEndpoints.routes ++ ModelEndpoints.routes ++ DemoEndpoints.routes ++
+        HealthEndpoints.routes ++ HealthEndpoints.readiness(storage, ready) ++ ApiDocs.routes
+    (api
+      .handleErrorCauseZIO(ApiErrors.unexpected)
+      .transform(RequestLimit(_)) @@ CodecConfig.withConfig(codecs)) @@ cors

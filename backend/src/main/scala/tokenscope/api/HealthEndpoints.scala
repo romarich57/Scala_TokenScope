@@ -4,21 +4,30 @@ import zio.*
 import zio.http.*
 import zio.http.codec.Doc
 import zio.http.endpoint.*
-import zio.schema.*
+import zio.schema.{Schema, derived}
 
 final case class HealthStatus(status: String) derives Schema
+final case class ReadyStatus(status: String, storage: String) derives Schema
 
-/** Liveness probe (PRD §11.9): answers as long as the backend process is running.
-  *
-  * Endpoints are declared with the ZIO HTTP `Endpoint` API, so that the OpenAPI contract is derived
-  * from the same values that drive routing (PRD §8.2) and cannot drift from the implementation.
-  */
 object HealthEndpoints:
-
   val health: Endpoint[Unit, Unit, ZNothing, HealthStatus, AuthType.None] =
-    Endpoint(RoutePattern.GET / "health")
-      .out[HealthStatus]
+    Endpoint(RoutePattern.GET / "health").out[HealthStatus](ApiWire.json)
       ?? Doc.p("Returns UP while the backend process is running.")
 
-  val routes: Routes[Any, Nothing] =
-    Routes(health.implement(_ => ZIO.succeed(HealthStatus("UP"))))
+  val ready: Endpoint[Unit, Unit, ReadyStatus, ReadyStatus, AuthType.None] =
+    Endpoint(RoutePattern.GET / "health" / "ready")
+      .out[ReadyStatus](ApiWire.json)
+      .outError[ReadyStatus](Status.ServiceUnavailable, ApiWire.json)
+      ?? Doc.p("Report whether the configured storage can serve requests.")
+
+  val routes: Routes[Any, Nothing] = Routes(health.implementAs(HealthStatus("UP")))
+
+  def readiness(storage: String, check: UIO[Boolean]): Routes[Any, Nothing] =
+    Routes(
+      ready.implement(_ =>
+        check.flatMap(up =>
+          if up then ZIO.succeed(ReadyStatus("UP", storage))
+          else ZIO.fail(ReadyStatus("DOWN", storage))
+        )
+      )
+    )

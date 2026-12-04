@@ -34,5 +34,32 @@ object AppConfigSpec extends ZIOSpecDefault:
     test("reports every invalid value at once") {
       val result = AppConfig.fromEnv(env("SERVER_PORT" -> "abc", "STORAGE" -> "redis"))
       assertTrue(result.left.map(_.size) == Left(2))
+    },
+    test("parses a CORS allowlist and normalizes default ports") {
+      val result = AppConfig.fromEnv(
+        env("CORS_ALLOWED_ORIGINS" -> " https://example.com:443, http://127.0.0.1:8081 ")
+      )
+      assertTrue(
+        result.map(_.corsAllowedOrigins) == Right(
+          Set("https://example.com", "http://127.0.0.1:8081")
+        )
+      )
+    },
+    test("rejects malformed or overly broad origins and accumulates the error") {
+      val values = List(
+        "*",
+        "null",
+        "http://localhost:3000/path",
+        "http://user@localhost",
+        "http://localhost,"
+      )
+      assertTrue(
+        values.forall(value =>
+          AppConfig
+            .fromEnv(env("CORS_ALLOWED_ORIGINS" -> value, "SERVER_PORT" -> "invalid"))
+            .left
+            .map(_.size) == Left(2)
+        )
+      )
     }
   )

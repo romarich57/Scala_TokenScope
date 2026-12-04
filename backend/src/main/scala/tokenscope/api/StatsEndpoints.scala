@@ -1,0 +1,70 @@
+package tokenscope.api
+
+import tokenscope.api.dto.*
+import tokenscope.application.service.StatsService
+import zio.ZIO
+import zio.http.*
+import zio.http.codec.Doc
+import zio.http.endpoint.Endpoint
+import ApiWire.{json, prefix}
+
+object StatsEndpoints:
+  private val path = prefix / "stats"
+
+  private[api] val report = ApiErrors.endpoint(
+    Endpoint(RoutePattern.GET / path).query[FilterQuery].out[StatsResponse](json)
+      ?? Doc.p("Get totals, daily series and breakdowns from one snapshot."),
+    Status.BadRequest,
+    Status.UnprocessableEntity
+  )
+  private[api] val top = ApiErrors.endpoint(
+    Endpoint(RoutePattern.GET / path / "top")
+      .query[FilterQuery]
+      .query[RankingQuery]
+      .out[TopResponse](json)
+      ?? Doc.p("Rank models by consumption, cost, request count or latency."),
+    Status.BadRequest,
+    Status.UnprocessableEntity
+  )
+  private[api] val projects = ApiErrors.endpoint(
+    Endpoint(RoutePattern.GET / path / "projects")
+      .query[FilterQuery]
+      .out[List[ProjectStatsResponse]](json)
+      ?? Doc.p(
+        "Get statistics for all projects, including projects with no matching consumptions."
+      ),
+    Status.BadRequest,
+    Status.UnprocessableEntity
+  )
+
+  val routes: Routes[StatsService, Nothing] = Routes(
+    report.implement(raw =>
+      ApiErrors.map {
+        ZIO
+          .fromEither(raw.validated)
+          .flatMap(filters =>
+            ZIO.serviceWithZIO[StatsService](_.report(filters)).map(StatsResponse.from)
+          )
+      }
+    ),
+    top.implement { (raw, query) =>
+      ApiErrors.map {
+        for
+          filters <- ZIO.fromEither(raw.validated)
+          ranking <- ZIO.fromEither(query.validated)
+          entries <- ZIO.serviceWithZIO[StatsService](_.top(filters, ranking.metric, ranking.n))
+        yield TopResponse.from(ranking.metric, ranking.n, entries)
+      }
+    },
+    projects.implement(raw =>
+      ApiErrors.map {
+        ZIO
+          .fromEither(raw.validated)
+          .flatMap(filters =>
+            ZIO
+              .serviceWithZIO[StatsService](_.projects(filters))
+              .map(_.map(ProjectStatsResponse.from))
+          )
+      }
+    )
+  )

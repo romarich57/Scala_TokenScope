@@ -1,20 +1,31 @@
 package tokenscope
 
-import tokenscope.api.{ApiDocs, HealthEndpoints}
-import tokenscope.infrastructure.config.AppConfig
+import tokenscope.api.ApiRoutes
+import tokenscope.application.catalog.CatalogSeeder
+import tokenscope.infrastructure.config.{AppConfig, StorageMode}
 import zio.*
-import zio.http.*
+import zio.http.Server
 
-/** Composition root: the only place where layers are assembled (PRD §8.4). */
 object Main extends ZIOAppDefault:
-
-  private val routes: Routes[Any, Response] = HealthEndpoints.routes ++ ApiDocs.routes
-
   override val run: ZIO[Any, Throwable, Nothing] =
-    (for
-      config <- ZIO.service[AppConfig]
-      _ <- ZIO.logInfo(
-        s"TokenScope listening on port ${config.serverPort} (storage: ${config.storage})"
-      )
-      server <- Server.serve(routes).provide(Server.defaultWithPort(config.serverPort))
-    yield server).provide(AppConfig.layer)
+    ZIO.serviceWithZIO[AppConfig](start).provide(AppConfig.layer)
+
+  private def start(config: AppConfig): ZIO[Any, Throwable, Nothing] =
+    config.storage match
+      case StorageMode.Postgres =>
+        ZIO.fail(
+          IllegalStateException("PostgreSQL storage is implemented in lot 6; use STORAGE=memory")
+        )
+      case StorageMode.Memory =>
+        val routes = ApiRoutes.routes("memory", ZIO.succeed(true), config.corsAllowedOrigins)
+        val server =
+          Server.defaultWith(_.binding("127.0.0.1", config.serverPort).enableRequestStreaming)
+        (for
+          _ <- CatalogSeeder.seed.mapError(error =>
+            IllegalStateException(s"Catalogue initialization failed: $error")
+          )
+          _ <- ZIO.logInfo(
+            s"TokenScope starting on 127.0.0.1:${config.serverPort} (storage: memory)"
+          )
+          running <- Server.serve(routes)
+        yield running).provide(AppLayers.memory, server)

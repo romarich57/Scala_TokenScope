@@ -1,5 +1,8 @@
 package tokenscope.infrastructure.config
 
+import java.net.URI
+import java.util.Locale
+import scala.util.Try
 import zio.*
 
 /** Where consumptions are stored. Chosen once at startup (PRD §8.5): the two implementations are
@@ -9,12 +12,17 @@ enum StorageMode:
   case Memory, Postgres
 
 /** Application configuration, read exclusively from environment variables (PRD §15.3). */
-final case class AppConfig(serverPort: Int, storage: StorageMode)
+final case class AppConfig(
+    serverPort: Int,
+    storage: StorageMode,
+    corsAllowedOrigins: Set[String] = AppConfig.DefaultCorsAllowedOrigins
+)
 
 object AppConfig:
 
   val DefaultPort: Int = 8080
   val DefaultStorage: StorageMode = StorageMode.Postgres
+  val DefaultCorsAllowedOrigins: Set[String] = Set("http://localhost:3000", "http://localhost:5173")
 
   /** Pure parsing: takes a lookup function instead of reading the process environment, so that
     * every rule can be unit-tested without touching global state. All errors are accumulated rather
@@ -23,9 +31,11 @@ object AppConfig:
   def fromEnv(lookup: String => Option[String]): Either[List[String], AppConfig] =
     val port = parsePort(lookup("SERVER_PORT"))
     val storage = parseStorage(lookup("STORAGE"))
-    (port, storage) match
-      case (Right(p), Right(s)) => Right(AppConfig(p, s))
-      case _                    => Left(port.left.toSeq.toList ++ storage.left.toSeq.toList)
+    val origins = parseOrigins(lookup("CORS_ALLOWED_ORIGINS"))
+    (port, storage, origins) match
+      case (Right(p), Right(s), Right(o)) => Right(AppConfig(p, s, o))
+      case _                              =>
+        Left(port.left.toSeq.toList ++ storage.left.toSeq.toList ++ origins.left.toSeq.toList)
 
   private def parsePort(raw: Option[String]): Either[String, Int] =
     nonBlank(raw) match
@@ -43,6 +53,32 @@ object AppConfig:
       case Some(other)      => Left(s"STORAGE must be 'memory' or 'postgres', got '$other'")
 
   private def nonBlank(raw: Option[String]): Option[String] = raw.map(_.trim).filter(_.nonEmpty)
+
+  private def parseOrigins(raw: Option[String]): Either[String, Set[String]] =
+    nonBlank(raw).fold[Either[String, Set[String]]](Right(DefaultCorsAllowedOrigins)) { value =>
+      val entries = value.split(",", -1).toList.map(_.trim)
+      val origins = entries.flatMap(parseOrigin)
+      Either.cond(
+        origins.size == entries.size,
+        origins.toSet,
+        "CORS_ALLOWED_ORIGINS must contain comma-separated HTTP(S) origins without paths or credentials"
+      )
+    }
+
+  private def parseOrigin(raw: String): Option[String] =
+    for
+      uri <- Try(URI(raw)).toOption
+      scheme <- Option(uri.getScheme)
+        .map(_.toLowerCase(Locale.ROOT))
+        .filter(s => s == "http" || s == "https")
+      host <- Option(uri.getHost).map(_.toLowerCase(Locale.ROOT))
+      port = uri.getPort
+      if (port == -1 || (port >= 1 && port <= 65535)) &&
+        Option(uri.getRawPath).forall(_.isEmpty) && Option(uri.getRawUserInfo).isEmpty &&
+        Option(uri.getRawQuery).isEmpty && Option(uri.getRawFragment).isEmpty
+    yield
+      val defaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+      if port == -1 || defaultPort then s"$scheme://$host" else s"$scheme://$host:$port"
 
   /** Reads the real environment through ZIO's `System` service and fails at startup on invalid
     * values, instead of silently falling back to defaults.

@@ -21,7 +21,7 @@ Documents de référence :
 
 ### 1.2 État actuel (au 4 décembre 2026)
 
-- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. Le serveur expose `GET /health` et Swagger sur `/docs`. Le domaine, les repositories mémoire et les services (consommations, statistiques, catalogue, projets et démonstration) sont implémentés et testés. Les services ne sont pas encore exposés en HTTP.
+- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mode mémoire, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV et le chargement explicite de la démonstration, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`. Le mode PostgreSQL et l'import local restent à implémenter.
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : déclaré dans `build.sbt`, sans test pour l'instant.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
 - **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`, migrations.
@@ -29,19 +29,19 @@ Documents de référence :
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
-- backend : `api → application → domain` et `infrastructure → application → domain`. `domain` ne dépend de rien ; `api` et `infrastructure` ne se connaissent pas ; seul `Main` assemble les `ZLayer` ;
+- backend : `api → application → domain` et `infrastructure → application → domain`. `domain` ne dépend de rien ; `api` et `infrastructure` ne se connaissent pas ; `Main` et `AppLayers` assemblent les couches au point d'entrée ;
 - frontend : `features → data, components, lib`. Seul `data/` appelle le backend, et `components` n'appelle jamais l'API ; aucun calcul de coût ni de statistique côté frontend.
 
 Créer les dossiers au fur et à mesure des besoins, jamais vides. Toute nouvelle couche, tout nouveau dossier de premier niveau ou toute exception au sens des dépendances doit d'abord être validé, puis reporté dans `docs/architecture.md`.
 
 ### 1.3 Points d'entrée
 
-- Backend : `backend/src/main/scala/tokenscope/Main.scala`, une application ZIO qui charge la configuration, choisit l'implémentation de stockage (`STORAGE=memory|postgres`), applique les migrations en mode PostgreSQL et démarre le serveur sur `SERVER_PORT` (8080 par défaut).
+- Backend : `backend/src/main/scala/tokenscope/Main.scala` charge la configuration, assemble les couches via `AppLayers` et démarre le serveur sur `SERVER_PORT` (8080 par défaut). Utiliser `STORAGE=memory` : le mode `postgres` est prévu mais refuse encore de démarrer.
 - Frontend : `frontend/src/main.tsx` (Vite), une fois le projet initialisé. En développement, le proxy Vite redirige `/api` vers le backend (`localhost:8080` par défaut).
 
 ### 1.4 Configuration, migrations, tests et documentation
 
-- Configuration : uniquement par variables d'environnement, documentées dans `.env.example` (PRD §15.3). Aucun secret versionné.
+- Configuration : uniquement par variables d'environnement, documentées dans `backend/README.md` et, lors de sa création, dans `.env.example` (PRD §15.3). Aucun secret versionné.
 - Migrations : Flyway, appliquées automatiquement au démarrage en mode `postgres`. Ne jamais modifier une migration déjà appliquée : en ajouter une nouvelle.
 - Tests : ZIO Test. `sbt test` ne doit dépendre ni de Docker ni de PostgreSQL. Les tests PostgreSQL vivent dans le sous-projet sbt `it`, dossier `backend/integration-tests/`. L'arborescence des tests reproduit celle du code testé.
 - Documentation : `docs/PRD.md` (référence fonctionnelle), `docs/architecture.md` (organisation), les `README.md` (installation et utilisation), Swagger exposé sur `/docs`. Mettre à jour la documentation concernée dans la même modification que le code.

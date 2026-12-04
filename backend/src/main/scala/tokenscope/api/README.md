@@ -6,12 +6,13 @@ Traduit les requêtes HTTP en appels de services `application`, puis les résult
 
 | Élément | Contenu | État |
 |---|---|---|
-| `HealthEndpoints.scala` | `GET /health` | ✅ existe |
-| `ApiDocs.scala` | Swagger UI sur `/docs`, généré à partir des endpoints déclarés | ✅ existe |
-| `<Ressource>Endpoints.scala` | Un fichier par ressource : `RequestEndpoints`, `StatsEndpoints`, `ProjectEndpoints`, `ModelEndpoints`, `ImportEndpoints` (P1) | à venir |
-| `dto/` | Formes JSON des requêtes et réponses, et leur conversion vers et depuis le `domain`. Les montants sont sérialisés en chaînes (PRD §11.1) | à venir |
-| `ApiErrors.scala` | Conversion des erreurs métier en statuts HTTP et au format JSON standard (PRD §12) | à venir |
-| `csv/` | Génération de l'export CSV : échappement, protection contre les formules (PRD FR-08) | à venir |
+| `HealthEndpoints.scala` | `GET /health` et `GET /health/ready` | ✅ existe |
+| `ApiDocs.scala` | Swagger UI sur `/docs` et contrat généré sur `/openapi.json` | ✅ existe |
+| `<Ressource>Endpoints.scala` | Consommations, statistiques, projets, fournisseurs, modèles, démo et export ; import à venir | ✅ existe |
+| `dto/` | Contrats JSON et conversions. Les montants sont des chaînes et les valeurs inconnues sont `null` (PRD §11.1) | ✅ existe |
+| `ApiErrors.scala` | Statuts et corps JSON des erreurs métier et de décodage (PRD §12) | ✅ existe |
+| `csv/` | Export CSV UTF-8 : échappement et protection contre les formules (PRD FR-08) | ✅ existe |
+| `ApiRoutes.scala` | Assemblage des routes, limite de 1 Mio par requête et origines CORS autorisées | ✅ existe |
 
 ## Règles
 
