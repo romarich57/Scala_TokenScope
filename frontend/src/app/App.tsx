@@ -4,6 +4,7 @@ import { ApiError } from '../data/apiError'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { ProjectsPage } from '../features/projects/ProjectsPage'
 import { RequestsPage } from '../features/requests/RequestsPage'
+import { SettingsPage } from '../features/settings/SettingsPage'
 import { Layout } from './Layout'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
       { index: true, element: <DashboardPage /> },
       { path: 'requests', element: <RequestsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
+      { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
