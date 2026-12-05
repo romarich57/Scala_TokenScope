@@ -21,27 +21,28 @@ Documents de référence :
 
 ### 1.2 État actuel (au 4 décembre 2026)
 
-- **Backend :** squelette sbt fonctionnel (sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27, ZIO HTTP 3.12.0). Existent : `Main.scala`, `infrastructure/config/AppConfig.scala`, `api/HealthEndpoints.scala` (`GET /health`), `api/ApiDocs.scala` (Swagger sur `/docs`) et leurs tests. `domain/` et `application/` ne contiennent encore que leur README.
-- **Sous-projet `it`** (dossier `backend/integration-tests/`) : déclaré dans `build.sbt`, sans test pour l'instant.
+- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV, la démonstration et l'import local Claude Code/Codex, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`.
+- **Sous-projet `it`** (dossier `backend/integration-tests/`) : suites de contrat et tests de concurrence, d'import, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
 - **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
-- **Pas encore créés :** `scripts/`, `docker-compose.yml`, `.env.example`, `Dockerfile`, migrations.
-- **Branches :** `main` et `dev` (voir §8.1).
+- **Docker :** `docker-compose.yml` lance PostgreSQL et le backend issu de `backend/Dockerfile`. La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande.
+- **Documentation backend :** le README racine contient le démarrage, les exemples d'API et les explications sur les fonctions pures et la concurrence. La configuration détaillée est dans `backend/README.md`.
+- **Branches :** `main` et `dev`, avec le backend implémenté sur `feature/backend` (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
-- backend : `api → application → domain` et `infrastructure → application → domain`. `domain` ne dépend de rien ; `api` et `infrastructure` ne se connaissent pas ; seul `Main` assemble les `ZLayer` ;
+- backend : `api → application → domain` et `infrastructure → application → domain`. `domain` ne dépend d'aucune autre couche ; seuls les parseurs purs de `domain/ingest` utilisent `zio.json`. `api` et `infrastructure` ne se connaissent pas ; `Main` et `AppLayers` assemblent les couches au point d'entrée ;
 - frontend : `features → data, components, lib`. Seul `data/` appelle le backend, et `components` n'appelle jamais l'API ; aucun calcul de coût ni de statistique côté frontend.
 
 Créer les dossiers au fur et à mesure des besoins, jamais vides. Toute nouvelle couche, tout nouveau dossier de premier niveau ou toute exception au sens des dépendances doit d'abord être validé, puis reporté dans `docs/architecture.md`.
 
 ### 1.3 Points d'entrée
 
-- Backend : `backend/src/main/scala/tokenscope/Main.scala`, une application ZIO qui charge la configuration, choisit l'implémentation de stockage (`STORAGE=memory|postgres`), applique les migrations en mode PostgreSQL et démarre le serveur sur `SERVER_PORT` (8080 par défaut).
+- Backend : `backend/src/main/scala/tokenscope/Main.scala` charge la configuration et choisit le stockage via `AppLayers`. En mode PostgreSQL, il applique les migrations avant de démarrer le serveur sur `SERVER_PORT` (8080 par défaut).
 - Frontend : `frontend/src/main.tsx` (Vite), une fois le projet initialisé. En développement, le proxy Vite redirige `/api` vers le backend (`localhost:8080` par défaut).
 
 ### 1.4 Configuration, migrations, tests et documentation
 
-- Configuration : uniquement par variables d'environnement, documentées dans `.env.example` (PRD §15.3). Aucun secret versionné.
+- Configuration : uniquement par variables d'environnement, documentées dans `backend/README.md` et `.env.example` (PRD §15.3). Aucun secret versionné.
 - Migrations : Flyway, appliquées automatiquement au démarrage en mode `postgres`. Ne jamais modifier une migration déjà appliquée : en ajouter une nouvelle.
 - Tests : ZIO Test. `sbt test` ne doit dépendre ni de Docker ni de PostgreSQL. Les tests PostgreSQL vivent dans le sous-projet sbt `it`, dossier `backend/integration-tests/`. L'arborescence des tests reproduit celle du code testé.
 - Documentation : `docs/PRD.md` (référence fonctionnelle), `docs/architecture.md` (organisation), les `README.md` (installation et utilisation), Swagger exposé sur `/docs`. Mettre à jour la documentation concernée dans la même modification que le code.
@@ -54,13 +55,14 @@ Les commandes backend marquées ✅ ont été exécutées avec succès le 4 déc
 |---|---|
 | Compiler le backend ✅ | `cd backend && sbt compile` |
 | Lancer l'API sans Docker ✅ | `cd backend && STORAGE=memory sbt run` (port : `SERVER_PORT`, 8080 par défaut) |
-| Tests unitaires et de concurrence ✅ | `cd backend && sbt test` |
-| Tests d'intégration PostgreSQL ✅ (aucun test pour l'instant) | `cd backend && sbt it/test` (nécessitera Docker) |
-| Vérifier le formatage backend ✅ | `cd backend && sbt scalafmtCheckAll scalafmtSbtCheck` |
-| Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt` |
+| Tests unitaires, de concurrence et d'API en mémoire ✅ | `cd backend && sbt test` |
+| Tests d'intégration PostgreSQL ✅ | `cd backend && sbt it/test` (Docker requis) |
+| Vérifier le formatage backend ✅ | `cd backend && sbt scalafmtCheckAll scalafmtSbtCheck it/scalafmtCheckAll` |
+| Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt it/scalafmtAll` |
+| Assembler le JAR autonome ✅ | `cd backend && sbt assembly` |
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |
 | Vérification frontend | `cd frontend && npm run lint && npx tsc --noEmit && npm run build` |
-| Application complète | `docker compose up --build` |
+| Backend et PostgreSQL dans Docker ✅ | `docker compose up --build -d --wait` (frontend à venir) |
 
 Avant de modifier le code, inspecter l'arborescence, les fichiers de configuration, les dépendances, les tests et les conventions déjà présents. Respecter les décisions documentées. Mettre à jour cette section dès que la structure réelle diverge de la cible ou évolue.
 

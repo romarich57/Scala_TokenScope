@@ -1490,7 +1490,9 @@ Une contrainte `CHECK` garantit que `input_price_per_million` et `output_price_p
 | updated_at | TIMESTAMPTZ | Non nul |
 | version | BIGINT | Non nul, initialisé à 1 |
 
-La table ne stocke pas directement le total des tokens, car celui-ci peut être calculé à partir des tokens d'entrée et de sortie.
+**Écart d'implémentation validé :** la migration utilise `NUMERIC(35,12)` pour `cost_usd` au lieu de `NUMERIC(30,12)`. Avec un total de tokens borné par `Long.MaxValue` et un tarif par million inférieur à 10 milliards de dollars, le coût peut atteindre 23 chiffres avant la virgule. Les 12 décimales, l'arrondi et le contrat JSON ne changent pas.
+
+La table ne stocke pas directement le total des tokens, car celui-ci peut être calculé en additionnant les quatre compteurs.
 
 Elle ne contient pas non plus de clé étrangère vers le fournisseur, puisque celui-ci est accessible via le modèle.
 
@@ -1700,15 +1702,19 @@ Exemple :
   "id": "70deab68-fb61-4c8f-a01a-6120e57bdd06",
   "projectId": "c0de9b16-9755-488b-ae50-284d26d3af18",
   "modelId": "79891c37-46d8-4589-b7ce-f95a8382d124",
-  "inputTokens": 1200,
-  "outputTokens": 350,
-  "cacheReadTokens": 0,
-  "cacheWriteTokens": 0,
-  "totalTokens": 1550,
-  "inputPricePerMillion": "2.00",
-  "outputPricePerMillion": "8.00",
-  "cacheReadPricePerMillion": null,
-  "cacheWritePricePerMillion": null,
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 350,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "totalTokens": 1550
+  },
+  "pricing": {
+    "inputPricePerMillion": "2",
+    "outputPricePerMillion": "8",
+    "cacheReadPricePerMillion": null,
+    "cacheWritePricePerMillion": null
+  },
   "costUsd": "0.005200000000",
   "latencyMs": 842,
   "status": "SUCCESS",
@@ -1718,7 +1724,7 @@ Exemple :
 }
 ```
 
-Les tarifs et le coût de cet exemple sont fictifs.
+Les tarifs et le coût de cet exemple sont fictifs. `usage` regroupe les compteurs et `pricing` les tarifs appliqués à la consommation ; chacun vaut `null` lorsqu'il est inconnu. La réponse contient aussi les noms du projet, du modèle et du fournisseur, ainsi que `createdAt` et `updatedAt`.
 
 ## 11.4. Liste des consommations
 

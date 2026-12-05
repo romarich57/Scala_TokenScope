@@ -4,12 +4,12 @@ Ce document explique comment le repository est organisé, ce que contient chaque
 
 ## 1. Vue d'ensemble
 
-TokenScope est composé de trois éléments qui s'exécutent sur la machine de l'utilisateur :
+La cible de TokenScope comprend les trois éléments ci-dessous. Le backend et les deux modes de stockage sont disponibles ; le frontend n'est pas encore implémenté.
 
 ```text
  Navigateur
  ┌────────────────────────────────────┐
- │ frontend/   React + TypeScript     │  AFFICHAGE
+│ frontend/   React + TypeScript     │  À VENIR
  └──────────────────┬─────────────────┘
                     │ HTTP / JSON  (/api/v1/...)
  ┌──────────────────▼─────────────────┐
@@ -40,10 +40,10 @@ Principe directeur : **toute la logique métier vit dans le backend**, dans `dom
 │   ├── PRD.md           Spécification fonctionnelle et technique
 │   └── architecture.md  Ce document
 ├── backend/             API REST Scala (détail en §3)
-├── frontend/            Application React (détail en §4)
-├── scripts/             (à venir) chargement des données de démonstration
-├── docker-compose.yml   (à venir) lancement complet : base + backend + frontend
-└── .env.example         (à venir) variables d'environnement documentées
+├── frontend/            Documentation du frontend à venir (détail en §4)
+├── scripts/             chargement des données de démonstration via l'API
+├── docker-compose.yml   lancement de PostgreSQL et du backend (frontend à venir)
+└── .env.example         variables d'environnement documentées
 ```
 
 ## 3. Backend
@@ -55,10 +55,10 @@ Un projet sbt suit une convention fixe, héritée de Maven. La voici, dossier pa
 | Dossier ou fichier | Contenu | Versionné ? |
 |---|---|---|
 | `build.sbt` | Définition du build : versions, dépendances, sous-projets | Oui |
-| `project/` | Configuration *de sbt lui-même* : `build.properties` (version de sbt) et `plugins.sbt` (plugins, par exemple scalafmt). Aucun code applicatif | Oui |
+| `project/` | Configuration de sbt : `build.properties` (version) et `plugins.sbt` (scalafmt et sbt-assembly). Aucun code applicatif | Oui |
 | `src/main/scala/` | Code de l'application | Oui |
 | `src/main/resources/` | Fichiers non Scala embarqués, par exemple les migrations SQL (`db/migration/`) | Oui |
-| `src/test/scala/` | Tests unitaires et de concurrence, exécutés par `sbt test`, sans Docker | Oui |
+| `src/test/scala/` | Tests unitaires, de concurrence, de contrat et d'API en mémoire, exécutés par `sbt test`, sans Docker | Oui |
 | `src/test/resources/` | Données de test, par exemple les journaux JSONL anonymisés (`fixtures/`) | Oui |
 | `integration-tests/` | Sous-projet sbt séparé pour les tests sur un vrai PostgreSQL (Testcontainers). Lancé par `sbt it/test` ; nécessite Docker | Oui |
 | `target/`, `project/target/`, `project/project/` | Sorties de compilation générées par sbt. Supprimables à tout moment | **Non** (`.gitignore`) |
@@ -70,7 +70,8 @@ Le chemin `src/main/scala/tokenscope/` est long, mais il est standard : `tokensc
 
 ```text
 backend/src/main/scala/tokenscope/
-├── Main.scala         Assemble les couches (ZLayer) et démarre le serveur
+├── Main.scala         Charge la configuration et démarre le serveur
+├── AppLayers.scala    Assemble les couches (ZLayer) du stockage et des services
 ├── domain/            MÉTIER PUR : règles, calculs, types
 ├── application/       MÉTIER ORCHESTRÉ : cas d'usage, contrats d'accès aux données
 ├── infrastructure/    ACCÈS AUX DONNÉES : PostgreSQL, mémoire, fichiers, configuration
@@ -81,7 +82,7 @@ Chaque dossier de couche contient un `README.md` qui détaille son organisation 
 
 | Couche | Responsabilité | Exemples | Interdit |
 |---|---|---|---|
-| `domain` | Règles métier et calculs, **fonctions pures** | `AIRequest`, `TokenUsage`, `computeCost`, validation, statistiques, Top N, analyse d'une ligne de journal | ZIO, HTTP, SQL, fichiers, horloge système |
+| `domain` | Règles métier et calculs, **fonctions pures** | `AIRequest`, `TokenUsage`, `computeCost`, validation, statistiques, Top N, analyse d'une ligne de journal | Effets ZIO, HTTP, SQL, fichiers, horloge système |
 | `application` | Cas d'usage : enchaîner validation → calcul → stockage ; définir les **contrats** (traits) d'accès aux données | `RequestService`, `StatsService`, `ImportService`, `trait AIRequestRepository` | SQL, JDBC, ZIO HTTP, JSON |
 | `infrastructure` | **Implémenter** les contrats d'`application` avec de vraies technologies | `PostgresAIRequestRepository`, `InMemoryStore`, lecture des fichiers `~/.claude`, `AppConfig` | Règles métier |
 | `api` | Traduire HTTP ⇄ appels de services | Endpoints, DTO, conversion erreur métier → statut HTTP, Swagger | Règles métier, SQL |
@@ -96,13 +97,13 @@ Chaque dossier de couche contient un `README.md` qui détaille son organisation 
  infrastructure ──────┘
            (implémente les traits d'application)
 
- Main ──▶ toutes les couches (assemblage uniquement)
+ Main et AppLayers ──▶ toutes les couches (assemblage uniquement)
 ```
 
-- `domain` ne dépend de rien.
+- `domain` ne dépend d'aucune autre couche. `domain/ingest` fait exception à l'interdiction d'importer la famille ZIO : il utilise uniquement les décodeurs purs de `zio.json`.
 - `application` dépend uniquement de `domain`.
 - `infrastructure` et `api` dépendent d'`application` et de `domain`, **jamais l'une de l'autre**.
-- Seul `Main` connaît les implémentations concrètes. C'est là que se fait le choix entre PostgreSQL et la mémoire (`STORAGE`).
+- `Main` choisit le stockage (`STORAGE`) et `AppLayers` assemble les implémentations. En mode PostgreSQL, Flyway applique les migrations avant l'amorçage du catalogue, puis le serveur démarre.
 
 Ce sens unique permet de tester le métier sans base ni serveur, et de remplacer PostgreSQL par la mémoire sans toucher à une ligne de métier. Vérification rapide : un `import tokenscope.infrastructure` ou `import zio.http` dans `domain/` ou `application/` est une erreur d'architecture.
 
@@ -113,7 +114,7 @@ POST /api/v1/requests
   │
   ▼ api/            Décode le JSON en DTO, appelle le service
   ▼ application/    RequestService.create :
-  │                   1. domain.validate(dto)                 → Either[ValidationError, ...]
+  │                   1. domain.validate(input)               → Either[AppError.Validation, ...]
   │                   2. repository: projet et modèle existent ?
   │                   3. domain.computeCost(usage, pricing)   → Option[BigDecimal]
   │                   4. repository.create(request)
@@ -128,16 +129,20 @@ Les tests reproduisent l'arborescence du code testé : le test de `domain/pricin
 | Où | Quoi | Commande |
 |---|---|---|
 | `src/test/scala/tokenscope/domain/` | Fonctions pures : coûts, validation, statistiques, analyse des journaux | `sbt test` |
-| `src/test/scala/tokenscope/application/` | Services branchés sur l'implémentation mémoire | `sbt test` |
+| `src/test/scala/tokenscope/application/` | Services en mémoire et contrats partagés de stockage et d'import | `sbt test` |
 | `src/test/scala/tokenscope/infrastructure/` | Repository mémoire, tests de concurrence en mémoire (PRD §13.8) | `sbt test` |
 | `src/test/scala/tokenscope/api/` | Endpoints : statuts, JSON | `sbt test` |
-| `integration-tests/src/test/scala/` | Repository PostgreSQL réel, tests de concurrence B, C et D sur PostgreSQL | `sbt it/test` |
+| `integration-tests/src/test/scala/` | Contrats partagés, migrations et concurrence B, C, D, F, G et H sur PostgreSQL réel | `sbt it/test` |
+
+### 3.6 Lecture des sessions locales
+
+L'API transmet le déclenchement à `ImportService`. Le service verrouille l'exécution, demande au contrat `SessionScanner` les fichiers et leurs empreintes, puis fait analyser les lignes par les parseurs du domaine. L'infrastructure ne parcourt que les deux sous-dossiers de sessions et ouvre les fichiers en lecture seule. Des lots d'au plus 500 entrées passent par les repositories existants ; les UUID déterministes rendent la reprise après une interruption idempotente. Une seule couche de stockage est active pour le reste de l'application comme pour l'import.
 
 ## 4. Frontend
 
 ### 4.1 Organisation
 
-Le frontend est une application React + TypeScript + Vite, dont tout le code se trouve dans `frontend/`. Il est organisé en trois rôles, qui reproduisent la séparation du backend :
+Le frontend prévu utilisera React, TypeScript et Vite dans `frontend/`. Son organisation reprend la séparation des responsabilités du backend :
 
 - **accès aux données** (`data/`) : appelle le backend ;
 - **fonctionnalités** (`features/`) : assemble les données et l'affichage pour chaque page ;
@@ -172,7 +177,7 @@ frontend/src/
 
 Flux d'une page : `DashboardPage` → hook `useStats(filtres)` → `data/stats.ts` → `GET /api/v1/stats` → les données sont passées en props à `components/StatCard`, `components/charts/...`.
 
-Les types de `data/types.ts` reproduisent le contrat OpenAPI exposé par le backend (`/docs`). En cas de divergence, c'est le backend qui fait foi.
+Les types de `data/types.ts` devront refléter le contrat OpenAPI exposé par le backend (`/docs`, `/openapi.json`). En cas de divergence, c'est le backend qui fait foi.
 
 ## 5. Où mettre quoi ?
 
