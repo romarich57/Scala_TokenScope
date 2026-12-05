@@ -40,9 +40,9 @@ Principe directeur : **toute la logique métier vit dans le backend**, dans `dom
 │   ├── PRD.md           Spécification fonctionnelle et technique
 │   └── architecture.md  Ce document
 ├── backend/             API REST Scala (détail en §3)
-├── frontend/            Documentation du frontend à venir (détail en §4)
+├── frontend/            Interface React + TypeScript + Vite (détail en §4)
 ├── scripts/             chargement des données de démonstration via l'API
-├── docker-compose.yml   lancement de PostgreSQL et du backend (frontend à venir)
+├── docker-compose.yml   lancement de PostgreSQL, du backend et du frontend
 └── .env.example         variables d'environnement documentées
 ```
 
@@ -142,7 +142,7 @@ L'API transmet le déclenchement à `ImportService`. Le service verrouille l'ex�
 
 ### 4.1 Organisation
 
-Le frontend prévu utilisera React, TypeScript et Vite dans `frontend/`. Son organisation reprend la séparation des responsabilités du backend :
+Le frontend utilise React, TypeScript et Vite dans `frontend/`. Son organisation reprend la séparation des responsabilités du backend :
 
 - **accès aux données** (`data/`) : appelle le backend ;
 - **fonctionnalités** (`features/`) : assemble les données et l'affichage pour chaque page ;
@@ -153,17 +153,22 @@ Le dossier d'accès aux données s'appelle `data/` et non `api/`, pour éviter t
 ```text
 frontend/src/
 ├── main.tsx           Démarrage de l'application
-├── app/               Routeur, layout (navigation latérale), providers (TanStack Query)
+├── app/               Routeur, layout (navigation latérale, thème), provider TanStack Query
 ├── data/              ACCÈS AUX DONNÉES : seul endroit qui appelle le backend
-│   ├── httpClient.ts    fetch + gestion des erreurs au format PRD §12
+│   ├── httpClient.ts    fetch, query string, conversion des réponses d'erreur
+│   ├── apiError.ts      ApiError (format PRD §12) et describeError (texte affiché)
 │   ├── types.ts         Types TypeScript du contrat de l'API (DTO)
-│   └── requests.ts, stats.ts, projects.ts, ...  une fonction par endpoint
+│   └── requests.ts, stats.ts, catalog.ts, imports.ts  une fonction par endpoint
 ├── features/          FONCTIONNALITÉS : une page et ce qui lui est propre
-│   ├── dashboard/       DashboardPage, hooks (useStats...), graphiques spécifiques
-│   ├── requests/        RequestsPage, formulaire, tableau
-│   └── imports/         (P1) bouton Sync local sessions, rapport d'import
-├── components/        AFFICHAGE RÉUTILISABLE : cartes, tableaux, graphiques génériques
-└── lib/               Utilitaires purs d'affichage : format des montants, tokens, dates
+│   ├── queryKeys.ts     clés de cache ; une écriture invalide tout ce qui dérive des consommations
+│   ├── dashboard/       DashboardPage, sections et graphiques spécifiques
+│   ├── requests/        RequestsPage, tableau, formulaire, détail, suppression, export CSV
+│   ├── projects/        ProjectsPage, création de projet
+│   ├── settings/        SettingsPage, modèles et tarifs, état de l'import
+│   ├── imports/         Sync local sessions et rapport, chargement de la démonstration
+│   └── filters/         Filtres partagés, conservés dans l'URL, et catalogue
+├── components/        AFFICHAGE RÉUTILISABLE : cartes, badges, états, modale, champs, graphiques
+└── lib/               Utilitaires d'affichage : formats, périodes UTC, couleurs, téléchargement
 ```
 
 ### 4.2 Règles
@@ -172,12 +177,14 @@ frontend/src/
 |---|---|---|
 | `data/` | `fetch`, `types.ts` | Contenir du JSX ou de l'état React |
 | `features/*/` | `data/`, `components/`, `lib/`, TanStack Query | Appeler `fetch` directement |
-| `components/` | `lib/` | Appeler l'API : il reçoit tout par ses props |
+| `components/` | `lib/`, types de `data/types.ts` (`import type`) | Appeler l'API : il reçoit tout par ses props |
 | `lib/` | Rien | Calculer un coût ou une statistique : c'est le travail du backend (PRD §7.9) |
 
-Flux d'une page : `DashboardPage` → hook `useStats(filtres)` → `data/stats.ts` → `GET /api/v1/stats` → les données sont passées en props à `components/StatCard`, `components/charts/...`.
+Flux d'une page : `DashboardPage` → `useUrlFilters` (filtres lus dans l'URL) → `useQuery` → `data/stats.ts` → `GET /api/v1/stats` → les données sont passées en props aux sections du dashboard, puis à `components/StatCard`, `components/charts/...`.
 
-Les types de `data/types.ts` devront refléter le contrat OpenAPI exposé par le backend (`/docs`, `/openapi.json`). En cas de divergence, c'est le backend qui fait foi.
+Les erreurs suivent le même chemin : `data/` les convertit en `ApiError`, la fonctionnalité appelle `describeError`, et `components/States` affiche la description reçue en props (chargement, vide, erreur, backend indisponible, PRD §7.8).
+
+Les types de `data/types.ts` reflètent le contrat OpenAPI exposé par le backend (`/docs`, `/openapi.json`). En cas de divergence, c'est le backend qui fait foi.
 
 ## 5. Où mettre quoi ?
 

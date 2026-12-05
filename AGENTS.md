@@ -19,14 +19,14 @@ Documents de référence :
 | `CLAUDE.md` | Point d'entrée Claude Code, qui importe `AGENTS.md` |
 | `README.md`, `backend/README.md`, `frontend/README.md` | Présentation et commandes, pour un lecteur humain |
 
-### 1.2 État actuel (au 4 décembre 2026)
+### 1.2 État actuel (au 5 décembre 2026)
 
 - **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV, la démonstration et l'import local Claude Code/Codex, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`.
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : suites de contrat et tests de concurrence, d'import, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
-- **Frontend :** non initialisé ; `frontend/README.md` fixe l'organisation et la commande de création.
-- **Docker :** `docker-compose.yml` lance PostgreSQL et le backend issu de `backend/Dockerfile`. La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande.
+- **Frontend :** React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, React Router et TanStack Query, versions fixées dans `frontend/package.json`. Écrans Dashboard, Requests, Projects et Settings ; le Playground n'est pas réalisé. Organisation dans `frontend/README.md` et `docs/architecture.md` §4.
+- **Docker :** `docker-compose.yml` lance PostgreSQL, le backend issu de `backend/Dockerfile` et l'interface issue de `frontend/Dockerfile` (nginx, port 3000). La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande.
 - **Documentation backend :** le README racine contient le démarrage, les exemples d'API et les explications sur les fonctions pures et la concurrence. La configuration détaillée est dans `backend/README.md`.
-- **Branches :** `main` et `dev`, avec le backend implémenté sur `feature/backend` (voir §8.1).
+- **Branches :** `main` et `dev` ; le backend a été intégré depuis `feature/backend`, le frontend est développé sur `feature/frontend` (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
@@ -38,7 +38,7 @@ Créer les dossiers au fur et à mesure des besoins, jamais vides. Toute nouvell
 ### 1.3 Points d'entrée
 
 - Backend : `backend/src/main/scala/tokenscope/Main.scala` charge la configuration et choisit le stockage via `AppLayers`. En mode PostgreSQL, il applique les migrations avant de démarrer le serveur sur `SERVER_PORT` (8080 par défaut).
-- Frontend : `frontend/src/main.tsx` (Vite), une fois le projet initialisé. En développement, le proxy Vite redirige `/api` vers le backend (`localhost:8080` par défaut).
+- Frontend : `frontend/src/main.tsx` (Vite). En développement, le proxy Vite redirige `/api` vers le backend (`BACKEND_URL`, `localhost:8080` par défaut) ; dans Docker Compose, nginx sert l'interface sur le port 3000 et relaie `/api` vers le service `backend`.
 
 ### 1.4 Configuration, migrations, tests et documentation
 
@@ -61,8 +61,8 @@ Les commandes backend marquées ✅ ont été exécutées avec succès le 4 déc
 | Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt it/scalafmtAll` |
 | Assembler le JAR autonome ✅ | `cd backend && sbt assembly` |
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |
-| Vérification frontend | `cd frontend && npm run lint && npx tsc --noEmit && npm run build` |
-| Backend et PostgreSQL dans Docker ✅ | `docker compose up --build -d --wait` (frontend à venir) |
+| Vérification frontend ✅ (5 décembre) | `cd frontend && npm run lint && npx tsc -b && npm run build` |
+| Backend et PostgreSQL dans Docker ✅ | `docker compose up --build -d --wait` (lance aussi le frontend sur le port 3000) |
 
 Avant de modifier le code, inspecter l'arborescence, les fichiers de configuration, les dépendances, les tests et les conventions déjà présents. Respecter les décisions documentées. Mettre à jour cette section dès que la structure réelle diverge de la cible ou évolue.
 
@@ -90,7 +90,7 @@ Le projet doit privilégier une architecture fonctionnelle, simple, maintenable 
 - Frontend : React, TypeScript, Vite, Tailwind CSS, Recharts.
 - Communication : API REST `/api/v1`, OpenAPI généré depuis les endpoints, Swagger UI.
 - Exécution locale : Docker Compose, ou `sbt run` en mode mémoire.
-- Versions exactes : fixées dans `backend/build.sbt` (backend) ; à fixer dans `frontend/package.json` lors de l'initialisation du frontend.
+- Versions exactes : fixées dans `backend/build.sbt` (backend) et `frontend/package.json` (frontend).
 
 La première version est destinée à un usage local, sans authentification complexe ni architecture microservices. Ne pas introduire Redis, Kubernetes, un broker ou une infrastructure supplémentaire sans besoin démontré et validation. Le PRD et le périmètre accepté priment sur les fonctionnalités envisagées mais non validées.
 

@@ -15,17 +15,17 @@ Projet universitaire de programmation fonctionnelle en Scala développé dans le
 - Importer les métadonnées des sessions locales Claude Code et Codex, à la demande ou périodiquement.
 - Charger un jeu de démonstration facultatif dont les consommations portent la source `DEMO`. Le rechargement ne crée pas de doublon.
 
-**Frontend et captures d'écran : à venir.** Swagger UI permet d'essayer l'API dès maintenant.
+L'interface web (React) présente un tableau de bord filtrable (indicateurs, répartition des quatre catégories de tokens, séries quotidiennes, répartitions, Top N, activité récente), l'historique des consommations avec création, modification et suppression, les projets et les réglages (modèles, tarifs, import local). Elle n'effectue aucun calcul : coûts et statistiques viennent du backend. Swagger UI permet aussi d'essayer l'API directement.
 
 ## Architecture et technologies
 
 Le module `api` traduit le contrat HTTP. `application` orchestre les opérations et définit les contrats de stockage ; `domain` contient le métier pur. `infrastructure` implémente la persistance et la lecture locale. [L'architecture détaillée](docs/architecture.md) explique l'organisation du dépôt.
 
-Le backend utilise Scala 3, ZIO 2, ZIO HTTP, ZIO Schema, ZIO Streams et zio-json. Le stockage durable utilise PostgreSQL 18, JDBC, HikariCP et Flyway. Les tests utilisent ZIO Test et Testcontainers. sbt compile le projet ; sbt-assembly produit le JAR utilisé dans Docker Compose.
+Le frontend utilise React, TypeScript, Vite, Tailwind CSS, Recharts, React Router et TanStack Query ; seul son dossier `data/` appelle l'API. Le backend utilise Scala 3, ZIO 2, ZIO HTTP, ZIO Schema, ZIO Streams et zio-json. Le stockage durable utilise PostgreSQL 18, JDBC, HikariCP et Flyway. Les tests utilisent ZIO Test et Testcontainers. sbt compile le projet ; sbt-assembly produit le JAR utilisé dans Docker Compose.
 
 ## Installation et lancement
 
-Prérequis : Git et Docker avec le plugin Compose pour le lancement complet du backend. Le mode mémoire hors Docker demande un JDK 21 ou plus récent et le lanceur sbt. Les exemples utilisent un shell compatible POSIX et `curl` ; l'exemple d'écriture utilise aussi `jq`.
+Prérequis : Git et Docker avec le plugin Compose pour le lancement complet. Le mode mémoire hors Docker demande un JDK 21 ou plus récent et le lanceur sbt ; le frontend hors Docker demande Node.js 22 ou plus récent. Les exemples utilisent un shell compatible POSIX et `curl` ; l'exemple d'écriture utilise aussi `jq`.
 
 Aucune clé API ni création de base préalable n'est nécessaire.
 
@@ -57,7 +57,9 @@ BASE_URL="http://127.0.0.1:${BACKEND_PORT:-8080}"
 curl -fsS "$BASE_URL/health/ready"
 ```
 
-La réponse attendue est `{"status":"UP","storage":"postgres"}`. Flyway applique les migrations avant l'ouverture de l'API. PostgreSQL n'a aucun port publié ; seul le port HTTP du backend est accessible sur l'interface locale de l'hôte.
+La réponse attendue est `{"status":"UP","storage":"postgres"}`. Flyway applique les migrations avant l'ouverture de l'API. PostgreSQL n'a aucun port publié ; seuls les ports HTTP du backend et de l'interface sont accessibles sur l'interface locale de l'hôte.
+
+L'interface web est alors disponible sur <http://localhost:3000> (port `FRONTEND_PORT`). Son serveur relaie `/api` vers le backend.
 
 ### Sans Docker, en mémoire
 
@@ -69,6 +71,18 @@ STORAGE=memory sbt run
 ```
 
 L'API répond sur `127.0.0.1:8080` et `/health/ready` indique `memory`. Si nécessaire, choisissez un autre port : `SERVER_PORT=18080 STORAGE=memory sbt run`. Les exemples de requêtes ci-dessous utilisent `BASE_URL` : définissez-le sur l'URL de ce serveur si vous utilisez sbt.
+
+### Interface web en développement
+
+Avec un backend démarré par l'une des méthodes précédentes, depuis la racine :
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+L'interface répond sur <http://localhost:5173> et relaie `/api` vers `http://localhost:8080`. Si le backend utilise un autre port : `BACKEND_URL=http://localhost:18080 npm run dev`. Le [README du frontend](frontend/README.md) détaille l'organisation du code.
 
 ### Configuration et stockage
 
@@ -179,4 +193,4 @@ Plusieurs clients HTTP, l'import manuel et l'import périodique peuvent écrire 
 - Le coût est une estimation en USD. Les paliers de contexte et les différentes durées de cache ne sont pas modélisés. Les tarifs du catalogue ne sont pas synchronisés automatiquement.
 - PostgreSQL stocke les instants à la microseconde. Le coût stocké est en `NUMERIC(35,12)`, plutôt que `NUMERIC(30,12)` dans la [spécification initiale](docs/PRD.md#94-table-ai_requests), pour couvrir tous les coûts calculables du domaine.
 - L'état de l'import disparaît au redémarrage. Les fichiers sont relus à la synchronisation suivante ; les consommations déjà présentes ne sont pas réinsérées. Les journaux sont des formats internes aux outils et peuvent évoluer.
-- Le frontend React (tableau de bord, historique, projets, réglages, état de l'import et captures) n'est pas encore implémenté. Le Playground, OpenCode et OpenTelemetry sont des pistes d'évolution. L'API est destinée à la machine locale et ne fournit pas d'authentification.
+- Le frontend n'a pas de tests automatisés : il est vérifié par le type-check, le lint et les parcours manuels du PRD §17.6. Les captures d'écran restent à ajouter. Le Playground, OpenCode et OpenTelemetry sont des pistes d'évolution. L'API est destinée à la machine locale et ne fournit pas d'authentification.
