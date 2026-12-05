@@ -63,6 +63,8 @@ export function describeError(error: unknown): ErrorDescription {
         detail: 'This consumption was modified since you opened it. Reload it to see the latest version.',
         unavailable: false,
       }
+    case 'IMPORT_ALREADY_RUNNING':
+      return { title: 'Import already running', detail: 'Wait for the current import to finish.', unavailable: false }
     default:
       return { title: 'Request failed', detail: error.message, unavailable: false }
   }

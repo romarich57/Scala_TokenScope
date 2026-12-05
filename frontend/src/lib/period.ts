@@ -1,7 +1,7 @@
 // Dashboard periods (PRD FR-06). Days are UTC calendar days, like the backend's daily series, and
 // the backend period is half-open: [from, to).
 
-export type PeriodPreset = 'today' | '7d' | '30d' | 'custom'
+export type PeriodPreset = 'today' | '7d' | '30d' | 'custom' | 'all'
 
 export interface Period {
   preset: PeriodPreset
@@ -10,13 +10,18 @@ export interface Period {
   endDay?: string
 }
 
-export const DEFAULT_PERIOD: Period = { preset: '7d' }
-
 export const PERIOD_LABELS: Record<PeriodPreset, string> = {
   today: 'Today',
   '7d': 'Last 7 days',
   '30d': 'Last 30 days',
-  custom: 'Custom',
+  custom: 'Custom range',
+  all: 'All time',
+}
+
+export const PERIOD_PRESETS = Object.keys(PERIOD_LABELS) as PeriodPreset[]
+
+export function isPeriodPreset(value: string | null): value is PeriodPreset {
+  return value !== null && value in PERIOD_LABELS
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -39,6 +44,8 @@ export function periodBounds(period: Period, now: Date = new Date()): { from?: s
   const daysBack = (days: number) => new Date(tomorrow.getTime() - days * DAY_MS).toISOString()
 
   switch (period.preset) {
+    case 'all':
+      return {}
     case 'today':
       return { from: daysBack(1), to: tomorrow.toISOString() }
     case '7d':

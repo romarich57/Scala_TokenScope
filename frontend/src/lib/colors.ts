@@ -30,5 +30,9 @@ export const SERIES_COLORS = {
   error: '#ef4444',
 } as const
 
-/** Palette for categories without their own colour (models, projects). */
-export const CATEGORY_COLORS = ['#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9', '#84cc16', '#a855f7', '#f43f5e']
+/** Palette for categories without their own colour (projects). */
+const CATEGORY_COLORS = ['#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9', '#84cc16', '#a855f7', '#f43f5e']
+
+export function categoryColor(index: number): string {
+  return CATEGORY_COLORS[index % CATEGORY_COLORS.length] ?? '#6366f1'
+}
