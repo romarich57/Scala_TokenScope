@@ -1,3 +1,4 @@
+import { ApiError } from './apiError'
 import type { ErrorBody } from './types'
 
 /** Base path of the REST API. The dev server and the production container proxy it to the backend. */
@@ -5,37 +6,6 @@ const API_PREFIX = '/api/v1'
 
 /** Statuses a reverse proxy returns when the backend process cannot be reached. */
 const PROXY_UNREACHABLE = new Set([502, 503, 504])
-
-/**
- * Every failure of an API call, normalised so screens can tell the PRD §7.8 states apart:
- * the backend answered with an error body (validation, conflict, ...), or it was unreachable.
- */
-export class ApiError extends Error {
-  readonly status: number
-  readonly code: string
-  readonly details: Record<string, string>
-
-  constructor(status: number, code: string, message: string, details: Record<string, string> = {}) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-    this.code = code
-    this.details = details
-  }
-
-  /** No answer from the backend: network failure or proxy without upstream. */
-  get isUnavailable(): boolean {
-    return this.code === 'BACKEND_UNAVAILABLE' || this.code === 'DATABASE_UNAVAILABLE'
-  }
-
-  get isValidation(): boolean {
-    return this.code === 'VALIDATION_ERROR'
-  }
-
-  get isVersionConflict(): boolean {
-    return this.code === 'VERSION_CONFLICT'
-  }
-}
 
 type QueryValue = string | number | undefined
 

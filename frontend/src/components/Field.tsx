@@ -1,0 +1,50 @@
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
+
+export const INPUT_CLASS =
+  'w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-sm shadow-xs outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950'
+
+interface FieldProps {
+  label: string
+  hint?: string
+  children: ReactNode
+}
+
+/** Label, control and optional hint, stacked. */
+export function Field({ label, hint, children }: FieldProps) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="font-medium text-zinc-700 dark:text-zinc-300">{label}</span>
+      {children}
+      {hint && <span className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</span>}
+    </label>
+  )
+}
+
+export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={`${INPUT_CLASS} ${props.className ?? ''}`} />
+}
+
+interface SelectOption {
+  value: string
+  label: string
+}
+
+interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange'> {
+  options: SelectOption[]
+  /** Label of the empty choice; omit it to force a value. */
+  placeholder?: string
+  onValueChange: (value: string) => void
+}
+
+export function Select({ options, placeholder, onValueChange, className = '', ...props }: SelectProps) {
+  return (
+    <select {...props} onChange={(event) => onValueChange(event.target.value)} className={`${INPUT_CLASS} ${className}`}>
+      {placeholder !== undefined && <option value="">{placeholder}</option>}
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  )
+}
