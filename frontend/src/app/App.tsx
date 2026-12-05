@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { ApiError } from '../data/apiError'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
+import { RequestsPage } from '../features/requests/RequestsPage'
 import { Layout } from './Layout'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -20,6 +21,7 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <DashboardPage /> },
+      { path: 'requests', element: <RequestsPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
