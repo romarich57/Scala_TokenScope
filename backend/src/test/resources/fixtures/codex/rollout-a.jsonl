@@ -1,0 +1,7 @@
+{"timestamp":"2026-12-03T10:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":5},"last_token_usage":{"input_tokens":5,"output_tokens":0}}}}
+{"type":"turn_context","payload":{"model":"gpt-test","cwd":"/work/shared","future_field":"SECRET-PROMPT-CONTENT"}}
+{"timestamp":"2026-12-03T10:00:01Z","type":"event_msg","payload":{"type":"token_count","info":null}}
+{"timestamp":"2026-12-03T10:00:02Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":110},"last_token_usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":10,"reasoning_output_tokens":7}}}}
+{"timestamp":"2026-12-03T10:00:03Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":110},"last_token_usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":10,"reasoning_output_tokens":7}}}}
+{"type":"response_item","payload":{"type":"message","content":[{"text":"SECRET-PROMPT-CONTENT"}]}}
+{"timestamp":"2026-12-03T10:01:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":185},"last_token_usage":{"input_tokens":50,"cached_input_tokens":10,"cache_write_input_tokens":3,"output_tokens":25}}}}
