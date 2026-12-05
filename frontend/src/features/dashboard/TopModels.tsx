@@ -34,7 +34,7 @@ export function TopModels({ filters }: { filters: RequestFilters }) {
       actions={
         <Select
           aria-label="Ranking metric"
-          className="w-auto py-1 text-xs"
+          className="w-auto"
           value={metric}
           options={METRICS}
           onValueChange={(value) => setMetric(value as RankingMetric)}

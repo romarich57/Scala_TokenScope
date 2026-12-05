@@ -5,6 +5,9 @@ import { PERIOD_LABELS, PERIOD_PRESETS } from '../../lib/period'
 import type { FilterSelection } from './useUrlFilters'
 import { useCatalog } from './useCatalog'
 
+/** Each control is as wide as its content, capped so that all the filters fit on one line. */
+const COMPACT = 'w-auto max-w-44'
+
 interface FilterBarProps {
   selection: FilterSelection
   onChange: (changes: Record<string, string>) => void
@@ -20,7 +23,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
     <div className="flex flex-wrap items-center gap-2">
       <Select
         aria-label="Period"
-        className="w-auto"
+        className={COMPACT}
         value={period.preset}
         options={PERIOD_PRESETS.map((preset) => ({ value: preset, label: PERIOD_LABELS[preset] }))}
         onValueChange={(value) => onChange({ period: value })}
@@ -30,7 +33,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
           <TextInput
             type="date"
             aria-label="First day (UTC)"
-            className="w-auto"
+            className={COMPACT}
             value={period.startDay ?? ''}
             onChange={(event) => onChange({ start: event.target.value })}
           />
@@ -38,7 +41,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
           <TextInput
             type="date"
             aria-label="Last day (UTC)"
-            className="w-auto"
+            className={COMPACT}
             value={period.endDay ?? ''}
             min={period.startDay}
             onChange={(event) => onChange({ end: event.target.value })}
@@ -47,7 +50,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
       )}
       <Select
         aria-label="Project"
-        className="w-auto"
+        className={COMPACT}
         value={selection.projectId ?? ''}
         placeholder="All projects"
         options={projects.map((p) => ({ value: p.id, label: p.name }))}
@@ -55,7 +58,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
       />
       <Select
         aria-label="Provider"
-        className="w-auto"
+        className={COMPACT}
         value={selection.providerId ?? ''}
         placeholder="All providers"
         options={providers.map((p) => ({ value: p.id, label: p.name }))}
@@ -63,7 +66,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
       />
       <Select
         aria-label="Model"
-        className="w-auto max-w-56"
+        className={COMPACT}
         value={selection.modelId ?? ''}
         placeholder="All models"
         options={visibleModels.map((m) => ({ value: m.id, label: m.name }))}
@@ -71,7 +74,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
       />
       <Select
         aria-label="Status"
-        className="w-auto"
+        className={COMPACT}
         value={selection.status ?? ''}
         placeholder="All statuses"
         options={REQUEST_STATUSES.map((s) => ({ value: s, label: s === 'SUCCESS' ? 'Success' : 'Error' }))}
@@ -79,7 +82,7 @@ export function FilterBar({ selection, onChange }: FilterBarProps) {
       />
       <Select
         aria-label="Source"
-        className="w-auto"
+        className={COMPACT}
         value={selection.source ?? ''}
         placeholder="All sources"
         options={REQUEST_SOURCES.map((s) => ({ value: s, label: formatSource(s) }))}

@@ -1,7 +1,11 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 
-export const INPUT_CLASS =
-  'w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-sm shadow-xs outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950'
+/** Look of every input, without a width: the width is chosen by the caller. */
+const INPUT_BASE =
+  'rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-sm shadow-xs outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950'
+
+/** Full-width input, as used in forms. */
+export const INPUT_CLASS = `${INPUT_BASE} w-full`
 
 interface FieldProps {
   label: string
@@ -20,8 +24,11 @@ export function Field({ label, hint, children }: FieldProps) {
   )
 }
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`${INPUT_CLASS} ${props.className ?? ''}`} />
+// `className` replaces the default full width, so a caller can make a control compact
+// (two width classes in one list would conflict, and Tailwind does not let the last one win).
+
+export function TextInput({ className = 'w-full', ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={`${INPUT_BASE} ${className}`} />
 }
 
 interface SelectOption {
@@ -36,9 +43,9 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onC
   onValueChange: (value: string) => void
 }
 
-export function Select({ options, placeholder, onValueChange, className = '', ...props }: SelectProps) {
+export function Select({ options, placeholder, onValueChange, className = 'w-full', ...props }: SelectProps) {
   return (
-    <select {...props} onChange={(event) => onValueChange(event.target.value)} className={`${INPUT_CLASS} ${className}`}>
+    <select {...props} onChange={(event) => onValueChange(event.target.value)} className={`${INPUT_BASE} ${className}`}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((option) => (
         <option key={option.value} value={option.value}>
