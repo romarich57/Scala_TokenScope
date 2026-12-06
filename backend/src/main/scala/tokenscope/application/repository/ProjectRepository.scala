@@ -2,15 +2,15 @@ package tokenscope.application.repository
 
 import java.time.Instant
 import tokenscope.domain.error.AppError
-import tokenscope.domain.model.{Project, ProjectId}
+import tokenscope.domain.model.{Project, ProjectId, UserId}
 import zio.IO
 
 /** Storage of projects, unique by ID, slug and local path. Projects are never deleted, which lets
   * services check that a project exists before an atomic write that references it.
   */
 trait ProjectRepository:
-  def list: IO[AppError, List[Project]]
-  def findById(id: ProjectId): IO[AppError, Option[Project]]
+  def list(userId: UserId): IO[AppError, List[Project]]
+  def findById(userId: UserId, id: ProjectId): IO[AppError, Option[Project]]
   def create(project: Project): IO[AppError, Project]
 
   /** `true` if inserted, `false` if the ID, slug or local path already exists; never overwrites. */
