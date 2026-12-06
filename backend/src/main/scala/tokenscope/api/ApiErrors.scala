@@ -24,6 +24,7 @@ private[api] object ApiErrors:
   private val conflict = Status.Conflict
   private val unavailable = Status.ServiceUnavailable
   private val internal = Status.InternalServerError
+  private val unauthorized = Status.Unauthorized
   private val errorContent =
     ContentCodec.content[ErrorResponse](using HttpContentCodec.json.only[ErrorResponse])
 
