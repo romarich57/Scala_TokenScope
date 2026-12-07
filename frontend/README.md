@@ -45,3 +45,7 @@ frontend/src/
 - Les montants arrivent en chaînes décimales ; ils ne sont convertis en nombre que pour l'échelle des graphiques.
 - Les dates sont affichées dans le fuseau du navigateur ; les séries quotidiennes et les périodes du dashboard sont en jours UTC, comme dans le backend.
 - Chaque fournisseur a une couleur fixe dans tous les graphiques ([lib/colors.ts](src/lib/colors.ts)).
+
+## Télémétrie en développement
+
+Intégration partielle, limites et configuration : [télémétrie](../docs/telemetry.md). Non validée pour fusion.

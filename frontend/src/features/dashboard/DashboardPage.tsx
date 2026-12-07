@@ -20,6 +20,7 @@ import { LatencyChart, ModelCostChart, ProjectsChart, ProvidersChart } from './B
 import { DailyCharts } from './DailyCharts'
 import { RecentRequests } from './RecentRequests'
 import { SummarySection } from './SummarySection'
+import { LiveIndicator } from './LiveIndicator'
 import { TopModels } from './TopModels'
 
 /** Main screen (PRD §7.4, FR-06): every indicator and chart follows the same filters. */
@@ -56,6 +57,7 @@ export function DashboardPage() {
       />
 
       <div className="mb-6 flex flex-col gap-3">
+        <LiveIndicator />
         <FilterBar selection={selection} onChange={update} />
         <SyncResult sync={sync} />
         {exportCsv.isError && <InlineError problem={describeError(exportCsv.error)} />}

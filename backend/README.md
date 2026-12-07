@@ -109,3 +109,7 @@ Pour un outil accessible via un abonnement, le coût estimé correspond à l'éq
 | `IMPORT_INTERVAL` | Vide pour désactiver ; sinon une durée d'au moins 30 s, p. ex. `5m` | vide |
 
 Une valeur invalide empêche le démarrage, avec un message qui liste toutes les erreurs.
+
+## Télémétrie en développement
+
+Intégration partielle, limites et configuration : [télémétrie](../docs/telemetry.md). Non validée pour fusion.
