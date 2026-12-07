@@ -18,12 +18,12 @@ object StatsServiceSpec extends ZIOSpecDefault:
         repo <- seed
         service <- zio.ZIO.service[StatsService]
         _ <- repo.create(first)
-        exactly <- service.report(filter)
+        exactly <- service.report(userId, filter)
         _ <- repo.create(second)
-        report <- service.report(filter).either
-        top <- service.top(filter, RankingMetric.RequestCount, 1).either
-        projects <- service.projects(filter).either
-        csv <- service.exportRows(filter).either
+        report <- service.report(userId, filter).either
+        top <- service.top(userId, filter, RankingMetric.RequestCount, 1).either
+        projects <- service.projects(userId, filter).either
+        csv <- service.exportRows(userId, filter).either
       yield assertTrue(
         exactly.summary.requestCount == 1,
         report == expected,
@@ -39,7 +39,7 @@ object StatsServiceSpec extends ZIOSpecDefault:
         repo <- seed
         _ <- repo.create(request("utc"))
         service <- zio.ZIO.service[StatsService]
-        report <- service.report(RequestFilters(from = Some(from), to = Some(to)))
+        report <- service.report(userId, RequestFilters(from = Some(from), to = Some(to)))
       yield assertTrue(
         report.daily.map(_.date.toString) == List("2026-12-03", "2026-12-04"),
         report.daily.map(_.requestCount) == List(0L, 1L)
@@ -55,7 +55,7 @@ object StatsServiceSpec extends ZIOSpecDefault:
         reports <- simultaneous((0 until count).toList) { n =>
           val status = if n % 2 == 0 then RequestStatus.Success else RequestStatus.Error
           service
-            .report(RequestFilters())
+            .report(userId, RequestFilters())
             .zipPar(
               repo.create(
                 request(n.toString)
@@ -64,7 +64,7 @@ object StatsServiceSpec extends ZIOSpecDefault:
             )
             .map(_._1)
         }
-        finalReport <- service.report(RequestFilters())
+        finalReport <- service.report(userId, RequestFilters())
       yield assertTrue(
         reports.forall { report =>
           val summary = report.summary

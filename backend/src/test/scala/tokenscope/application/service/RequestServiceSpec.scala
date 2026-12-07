@@ -13,6 +13,7 @@ import zio.test.*
 
 object RequestServiceSpec extends ZIOSpecDefault:
   private val now = Instant.parse("2026-12-04T11:00:00Z")
+  private val userId = RepositoryFixtures.userId
   private val opus = DefaultCatalog.modelId("anthropic", "claude-opus-5-5")
   private val sonnet = DefaultCatalog.modelId("anthropic", "claude-sonnet-5-5")
   private val generated = UUID.fromString("c0065b07-ff68-4ff1-931a-704852a73c02")
@@ -46,8 +47,9 @@ object RequestServiceSpec extends ZIOSpecDefault:
         _ <- RepositoryFixtures.seed
         _ <- CatalogSeeder.seed
         service <- ZIO.service[RequestService]
-        first <- service.create(input)
+        first <- service.create(userId, input)
         second <- service.create(
+          userId,
           input.copy(
             id = Some(clientId.toString),
             modelId = None,
@@ -55,7 +57,7 @@ object RequestServiceSpec extends ZIOSpecDefault:
             model = Some("claude-opus-5-5")
           )
         )
-        saved <- service.get(second.request.id)
+        saved <- service.get(userId, second.request.id)
       yield assertTrue(
         first.request.id.value == generated,
         second.request.id.value == clientId,
@@ -75,13 +77,17 @@ object RequestServiceSpec extends ZIOSpecDefault:
         _ <- RepositoryFixtures.seed
         _ <- CatalogSeeder.seed
         service <- ZIO.service[RequestService]
-        projects <- service.create(input.copy(projectId = missing.value.toString)).either
-        byId <- service.create(input.copy(modelId = Some(badModel.value.toString))).either
+        projects <- service.create(userId, input.copy(projectId = missing.value.toString)).either
+        byId <- service.create(userId, input.copy(modelId = Some(badModel.value.toString))).either
         named <- service
-          .create(input.copy(modelId = None, provider = Some("openai"), model = Some("unknown")))
+          .create(
+            userId,
+            input.copy(modelId = None, provider = Some("openai"), model = Some("unknown"))
+          )
           .either
         owner <- service
           .create(
+            userId,
             input.copy(modelId = None, provider = Some("unknown"), model = Some("unspecified"))
           )
           .either
@@ -105,13 +111,13 @@ object RequestServiceSpec extends ZIOSpecDefault:
         _ <- CatalogSeeder.seed
         service <- ZIO.service[RequestService]
         models <- ZIO.service[ModelService]
-        original <- service.create(input)
+        original <- service.create(userId, input)
         _ <- TestClock.setTime(updatedAt)
         _ <- models.updatePricing(opus, current)
         target <- models.updatePricing(sonnet, newRates)
-        unchanged <- service.get(original.request.id)
-        same <- service.update(original.request.id, edit(opus, 1))
-        changed <- service.update(original.request.id, edit(sonnet, 2))
+        unchanged <- service.get(userId, original.request.id)
+        same <- service.update(userId, original.request.id, edit(opus, 1))
+        changed <- service.update(userId, original.request.id, edit(sonnet, 2))
       yield assertTrue(
         unchanged == original,
         same.request.pricing == original.request.pricing,
@@ -136,11 +142,12 @@ object RequestServiceSpec extends ZIOSpecDefault:
       for
         _ <- TestClock.setTime(now)
         _ <- TestRandom.feedUUIDs(generated, duplicateProjectUuid, modelUuid, duplicateModelUuid)
+        _ <- RepositoryFixtures.ensureUser
         _ <- CatalogSeeder.seed
         projects <- ZIO.service[ProjectService]
         models <- ZIO.service[ModelService]
-        project <- projects.create("Équipe IA", None, None)
-        duplicateProject <- projects.create("Equipe IA", None, None).either
+        project <- projects.create(userId, "Équipe IA", None, None)
+        duplicateProject <- projects.create(userId, "Equipe IA", None, None).either
         model <- models.create(
           provider.value.toString,
           "Example",

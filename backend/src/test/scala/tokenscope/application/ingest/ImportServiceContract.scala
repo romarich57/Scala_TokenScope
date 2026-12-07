@@ -2,7 +2,7 @@ package tokenscope.application.ingest
 
 import tokenscope.application.catalog.CatalogSeeder
 import tokenscope.application.repository.*
-import tokenscope.application.repository.RepositoryFixtures.Repositories
+import tokenscope.application.repository.RepositoryFixtures.{Repositories, ensureUser, userId}
 import tokenscope.application.service.ImportService
 import tokenscope.domain.error.AppError
 import tokenscope.domain.ingest.ImportTool
@@ -26,14 +26,14 @@ object ImportServiceContract:
             for
               repo <- ZIO.service[AIRequestRepository]
               initial <- service.status
-              first <- service.runOnce
-              rows <- repo.findViews(RequestFilters(), 20)
-              repeated <- service.runOnce
+              first <- service.runOnce(userId)
+              rows <- repo.findViews(userId, RequestFilters(), 20)
+              repeated <- service.runOnce(userId)
               _ <- home.completeClaudeLine
-              third <- service.runOnce
+              third <- service.runOnce(userId)
               after <- service.status
-              projects <- ZIO.serviceWithZIO[ProjectRepository](_.list)
-              finalCount <- repo.findViews(RequestFilters(), 20).map(_.size)
+              projects <- ZIO.serviceWithZIO[ProjectRepository](_.list(userId))
+              finalCount <- repo.findViews(userId, RequestFilters(), 20).map(_.size)
             yield
               val claude = rows.map(_.request).find(_.source == RequestSource.ClaudeCode)
               val priced = rows.map(_.request).find(_.costUsd.isDefined)
@@ -86,7 +86,7 @@ object ImportServiceContract:
           home <- SessionFixtures.scoped
           result <- withImport(new LocalSessionScanner(home.config)) { service =>
             for
-              report <- service.runOnce
+              report <- service.runOnce(userId)
               status <- service.status
             yield assertTrue(
               report.sources.size == 2,
@@ -114,14 +114,16 @@ object ImportServiceContract:
             def lines(file: SessionFile): Stream[AppError, String] = scanner.lines(file)
           result <- withImport(gated) { service =>
             for
-              worker <- service.runOnce.forkScoped
+              worker <- service.runOnce(userId).forkScoped
               _ <- entered.await
               busy <- service.status
-              rejected <- service.runOnce.either
+              rejected <- service.runOnce(userId).either
               _ <- release.succeed(())
               first <- worker.join
-              next <- service.runOnce
-              rows <- ZIO.serviceWithZIO[AIRequestRepository](_.findViews(RequestFilters(), 20))
+              next <- service.runOnce(userId)
+              rows <- ZIO.serviceWithZIO[AIRequestRepository](
+                _.findViews(userId, RequestFilters(), 20)
+              )
             yield assertTrue(
               busy.running,
               rejected == Left(AppError.ImportAlreadyRunning),
@@ -153,9 +155,9 @@ object ImportServiceContract:
                 })
           result <- withImport(unreliable) { service =>
             for
-              first <- service.runOnce
+              first <- service.runOnce(userId)
               status <- service.status
-              retried <- service.runOnce
+              retried <- service.runOnce(userId)
             yield assertTrue(
               first.sources.headOption.exists(report =>
                 report.filesScanned == 1 && report.imported == 0
@@ -180,5 +182,5 @@ object ImportServiceContract:
   )(
       check: ImportService => ZIO[Repositories & Scope, E, A]
   ): ZIO[Repositories & Scope, E | AppError, A] =
-    (CatalogSeeder.seed *> ZIO.serviceWithZIO[ImportService](check))
+    (ensureUser *> CatalogSeeder.seed *> ZIO.serviceWithZIO[ImportService](check))
       .provideSomeLayer[Repositories & Scope](ZLayer.succeed(scanner) >>> ImportService.layer)
