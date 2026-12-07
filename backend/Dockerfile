@@ -1,4 +1,5 @@
-FROM sbtscala/scala-sbt:eclipse-temurin-21.0.13.1_2_1.13.1_3.10.1 AS build
+# The JAR does not depend on the CPU: compile on the builder's platform, without emulation.
+FROM --platform=$BUILDPLATFORM sbtscala/scala-sbt:eclipse-temurin-21.0.13.1_2_1.13.1_3.10.1 AS build
 
 WORKDIR /workspace
 COPY build.sbt ./
