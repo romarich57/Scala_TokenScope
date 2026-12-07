@@ -1,5 +1,6 @@
 package tokenscope.application.ingest
 
+import tokenscope.application.repository.RepositoryFixtures
 import tokenscope.application.service.ImportService
 import tokenscope.domain.error.AppError
 import tokenscope.domain.ingest.ImportTool
@@ -40,7 +41,7 @@ object MemoryImportSpec extends ZIOSpecDefault:
           .scoped {
             for
               service <- ZIO.service[ImportService]
-              _ <- service.runPeriodically(30.seconds)
+              _ <- service.runPeriodically(RepositoryFixtures.userId, 30.seconds)
               _ <- attempts.take
               _ <- TestClock.adjust(30.seconds)
               _ <- attempts.take

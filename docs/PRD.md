@@ -271,7 +271,7 @@ Aucun compte auprès d'un fournisseur IA ni aucune clé API payante ne doit êtr
 | GitHub Actions | P1 |
 | Gestion des budgets par projet | P2 |
 | Alertes de dépassement | P2 |
-| Authentification multi-utilisateur | P2 |
+| Authentification multi-utilisateur simple (comptes, session, données par utilisateur) | Réalisée (validée le 7 décembre 2026) |
 | SDK Python, JavaScript et Scala | P2 |
 | Collecteur CLI pour un serveur TokenScope distant | P2 |
 | Réception OpenTelemetry (OTLP) | P2 |
@@ -289,7 +289,7 @@ La première version ne doit pas intégrer :
 - Kubernetes ;
 - Redis ;
 - Kafka ;
-- un système complexe d'authentification ;
+- un système complexe d'authentification (l'authentification simple réalisée ne hache pas les mots de passe et garde les sessions en mémoire) ;
 - des abonnements ou des paiements ;
 - un système d'organisations et de permissions ;
 - une infrastructure cloud obligatoire ;
@@ -2192,7 +2192,7 @@ Bien que locale, l'application doit respecter des principes élémentaires de s�
 - Ne pas publier PostgreSQL sur le réseau par défaut.
 - Exposer les ports locaux uniquement sur l'interface loopback de la machine hôte.
 
-L'application étant dépourvue d'authentification, elle ne doit pas être exposée publiquement sans ajouter des protections adaptées.
+L'authentification de l'application est volontairement simple (mots de passe comparés en clair, sessions en mémoire, pas de HTTPS intégré) : l'application ne doit pas être exposée publiquement sans ajouter des protections adaptées.
 
 ## 14.3. Fiabilité
 

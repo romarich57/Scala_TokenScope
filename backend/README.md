@@ -53,26 +53,34 @@ Une fois l'API démarrée :
 - `http://localhost:8080/health/ready` indique `memory` ou `postgres`, selon le stockage ; en mode PostgreSQL, une base inaccessible donne un statut HTTP `503` ;
 - `http://localhost:8080/docs` affiche Swagger UI ; le contrat est aussi accessible sur `/openapi.json`.
 
-L'API `/api/v1` expose les projets, fournisseurs, modèles, consommations et statistiques.
+L'API `/api/v1` expose les comptes, projets, fournisseurs, modèles, consommations et statistiques.
 Les consommations peuvent être exportées via `GET /api/v1/requests/export/csv`.
-La démonstration est chargée uniquement sur demande :
+
+Hors `POST /api/v1/auth/register` et `POST /api/v1/auth/login`, chaque route `/api/v1` exige le cookie HttpOnly `tokenscope_session` posé par la connexion, et répond 401 sans lui. Projets, consommations, statistiques, export, démonstration et import sont propres à chaque utilisateur ; le catalogue (fournisseurs, modèles, tarifs) est commun. Les mots de passe sont stockés et comparés en clair, et les sessions vivent en mémoire : un redémarrage déconnecte tous les utilisateurs. Le compte interne `system` possède les données antérieures à la migration V3 et ne peut pas se connecter.
+
+La démonstration est chargée uniquement sur demande, dans le compte connecté :
 
 ```bash
-curl -fsS -X POST http://localhost:8080/api/v1/demo/load
+COOKIES="$(mktemp)"
+curl -fsS -c "$COOKIES" -H 'Content-Type: application/json' \
+  -d '{"username":"moi","password":"mon-mot-de-passe"}' http://localhost:8080/api/v1/auth/login
+curl -fsS -b "$COOKIES" -X POST http://localhost:8080/api/v1/demo/load
 ```
 
 Le catalogue initial est chargé au démarrage. Les données mémoire, dont celles de démonstration, sont perdues à l'arrêt du serveur. En mode PostgreSQL, les migrations sont appliquées automatiquement et les données restent dans la base après un redémarrage. `/health/ready` vérifie la connexion en mode PostgreSQL.
 
-Depuis la racine, `docker compose up --build -d` démarre PostgreSQL et le JAR sur le réseau interne de Compose. Pour charger la démo, exécuter `./scripts/seed-demo.sh`. Le script utilise la variable d'environnement `BACKEND_PORT` ou 8080 par défaut ; si le port est défini uniquement dans `.env`, passer aussi ce port au script.
+Depuis la racine, `docker compose up --build -d` démarre PostgreSQL et le JAR sur le réseau interne de Compose. Pour charger la démo, exécuter `TOKENSCOPE_USERNAME=… TOKENSCOPE_PASSWORD=… ./scripts/seed-demo.sh` avec un compte existant. Le script utilise la variable d'environnement `BACKEND_PORT` ou 8080 par défaut ; si le port est défini uniquement dans `.env`, passer aussi ce port au script.
 
 Le coût en base utilise `NUMERIC(35,12)`, au lieu de la précision initiale du [PRD §9.4](../docs/PRD.md#94-table-ai_requests). Ce format couvre les coûts calculables pour toutes les quantités de tokens et tous les tarifs autorisés.
 
 ## Import des sessions locales
 
 ```bash
-curl -fsS -X POST http://localhost:8080/api/v1/imports/local
-curl -fsS http://localhost:8080/api/v1/imports/local/status
+curl -fsS -b "$COOKIES" -X POST http://localhost:8080/api/v1/imports/local
+curl -fsS -b "$COOKIES" http://localhost:8080/api/v1/imports/local/status
 ```
+
+L'import enregistre les sessions de la machine du backend dans le compte qui le lance. Les identifiants des lignes et des projets dérivent de l'utilisateur : deux comptes qui importent les mêmes fichiers obtiennent chacun leurs lignes. Les empreintes de fichiers et le dernier rapport sont aussi tenus par utilisateur. L'import périodique (`IMPORT_INTERVAL`) n'a pas d'utilisateur et enregistre dans le compte `system`, invisible dans l'interface.
 
 Le rapport compte les fichiers effectivement analysés (`filesScanned`) séparément de ceux ignorés car inchangés (`filesSkippedUnchanged`). Un second import simultané reçoit `409 IMPORT_ALREADY_RUNNING`. Le statut expose `running`, `lastReport` et les sources détectées. Les empreintes de fichier (date de modification et taille) sont conservées en mémoire ; un redémarrage déclenche une relecture au prochain import. Les UUID stables empêchent une seconde insertion en PostgreSQL.
 

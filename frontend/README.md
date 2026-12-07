@@ -6,10 +6,11 @@ Interface web React + TypeScript + Vite. Elle **affiche** les consommations, les
 
 | Route | Écran | Contenu |
 |---|---|---|
+| — | Connexion | Affichée à tout utilisateur sans session valide : connexion ou création de compte (identifiant et mot de passe). Un 401 sur n'importe quel appel ramène à cet écran |
 | `/` | Dashboard | Filtres (période, projet, fournisseur, modèle, statut, source), indicateurs, catégories de tokens, couverture des données, séries quotidiennes, répartitions, Top N, activité récente, export CSV, synchronisation des sessions locales |
 | `/requests` | Requests | Historique filtrable, trié et paginé ; ajout, détail, modification et suppression avec confirmation ; export CSV |
 | `/projects` | Projects | Projets et leurs totaux, création, accès au dashboard filtré |
-| `/settings` | Settings | Fournisseurs, modèles et tarifs (en dollars par million de tokens), état de l'import local |
+| `/settings` | Settings | Compte connecté et jeton de télémétrie, fournisseurs, modèles et tarifs (en dollars par million de tokens), état de l'import local |
 
 Les filtres, la page et le tri sont conservés dans l'URL : ils survivent à un rechargement, à une modification et peuvent être partagés en lien. Les données de démonstration portent toujours un badge **Demo**.
 

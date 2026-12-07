@@ -19,14 +19,14 @@ Documents de référence :
 | `CLAUDE.md` | Point d'entrée Claude Code, qui importe `AGENTS.md` |
 | `README.md`, `backend/README.md`, `frontend/README.md` | Présentation et commandes, pour un lecteur humain |
 
-### 1.2 État actuel (au 5 décembre 2026)
+### 1.2 État actuel (au 7 décembre 2026)
 
-- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les consommations, les statistiques, le catalogue, les projets, l'export CSV, la démonstration et l'import local Claude Code/Codex, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`.
+- **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les comptes (connexion par session), les consommations, les statistiques, le catalogue, les projets, l'export CSV, la démonstration et l'import local Claude Code/Codex, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`.
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : suites de contrat et tests de concurrence, d'import, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
-- **Frontend :** React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, React Router et TanStack Query, versions fixées dans `frontend/package.json`. Écrans Dashboard, Requests, Projects et Settings ; le Playground n'est pas réalisé. Organisation dans `frontend/README.md` et `docs/architecture.md` §4.
-- **Docker :** `docker-compose.yml` lance PostgreSQL, le backend issu de `backend/Dockerfile` et l'interface issue de `frontend/Dockerfile` (nginx, port 3000). La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande.
+- **Frontend :** React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, React Router et TanStack Query, versions fixées dans `frontend/package.json`. Page de connexion, écrans Dashboard, Requests, Projects et Settings ; le Playground n'est pas réalisé. Organisation dans `frontend/README.md` et `docs/architecture.md` §4.
+- **Docker :** `docker-compose.yml` lance PostgreSQL, le backend issu de `backend/Dockerfile` et l'interface issue de `frontend/Dockerfile` (nginx, port 3000). La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande dans un compte existant (`TOKENSCOPE_USERNAME`, `TOKENSCOPE_PASSWORD`).
 - **Documentation backend :** le README racine contient le démarrage, les exemples d'API et les explications sur les fonctions pures et la concurrence. La configuration détaillée est dans `backend/README.md`.
-- **Branches :** `main` et `dev` ; le backend a été intégré depuis `feature/backend`, le frontend est développé sur `feature/frontend` (voir §8.1).
+- **Branches :** `main` et `dev` ; le backend, le frontend et l'authentification ont été intégrés depuis `feature/backend`, `feature/frontend` et `feature/auth` (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
@@ -77,7 +77,9 @@ Le périmètre comprend :
 - Calculer les coûts à partir des tarifs configurés et les agréger sur différentes périodes.
 - Présenter les indicateurs, historiques et filtres dans une interface web locale.
 
-Hors périmètre du rendu : mode gateway ou proxy vers les API IA, OpenTelemetry, collecteur distant, budgets, authentification (PRD §4.1 et §23). Ne pas les implémenter sans validation explicite.
+Hors périmètre du rendu : mode gateway ou proxy vers les API IA, OpenTelemetry, collecteur distant, budgets (PRD §4.1 et §23). Ne pas les implémenter sans validation explicite.
+
+Authentification (validée le 7 décembre 2026) : comptes à identifiant et mot de passe, session en mémoire portée par un cookie HttpOnly, données cloisonnées par utilisateur et catalogue commun. La sécurité reste volontairement simple (mots de passe non hachés) ; ne pas la complexifier sans validation.
 
 Le projet doit privilégier une architecture fonctionnelle, simple, maintenable et testable, sans complexité d'infrastructure injustifiée.
 
@@ -92,7 +94,7 @@ Le projet doit privilégier une architecture fonctionnelle, simple, maintenable 
 - Exécution locale : Docker Compose, ou `sbt run` en mode mémoire.
 - Versions exactes : fixées dans `backend/build.sbt` (backend) et `frontend/package.json` (frontend).
 
-La première version est destinée à un usage local, sans authentification complexe ni architecture microservices. Ne pas introduire Redis, Kubernetes, un broker ou une infrastructure supplémentaire sans besoin démontré et validation. Le PRD et le périmètre accepté priment sur les fonctionnalités envisagées mais non validées.
+La première version est destinée à un usage local ou à un réseau de confiance, avec une authentification simple, sans architecture microservices. Ne pas introduire Redis, Kubernetes, un broker ou une infrastructure supplémentaire sans besoin démontré et validation. Le PRD et le périmètre accepté priment sur les fonctionnalités envisagées mais non validées.
 
 ## 3. Principes de développement obligatoires
 

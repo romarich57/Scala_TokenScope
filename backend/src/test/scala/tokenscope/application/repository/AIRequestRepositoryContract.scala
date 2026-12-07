@@ -14,8 +14,8 @@ object AIRequestRepositoryContract:
         for
           repo <- seed
           created <- repo.create(row)
-          read <- repo.findById(row.id)
-          view <- repo.findViewById(row.id)
+          read <- repo.findById(userId, row.id)
+          view <- repo.findViewById(userId, row.id)
         yield assertTrue(
           created == row,
           read.contains(row),
@@ -47,10 +47,10 @@ object AIRequestRepositoryContract:
         for
           repo <- seed
           _ <- repo.insertAllIgnoringDuplicates(Chunk(first, second, unknown, excluded))
-          page1 <- repo.list(filters, query)
-          page2 <- repo.list(filters, query.copy(page = 2))
-          page3 <- repo.list(filters, query.copy(page = 3))
-          bounded <- repo.findViews(filters, 2)
+          page1 <- repo.list(userId, filters, query)
+          page2 <- repo.list(userId, filters, query.copy(page = 2))
+          page3 <- repo.list(userId, filters, query.copy(page = 3))
+          bounded <- repo.findViews(userId, filters, 2)
         yield assertTrue(
           page1.items.map(_.request.id) == List(second.id, first.id),
           page2.items.map(_.request.id) == List(unknown.id),
@@ -70,14 +70,47 @@ object AIRequestRepositoryContract:
           duplicate <- repo.create(row.copy(latencyMs = Some(10L))).either
           badProject <- repo.create(request("bad-project").copy(projectId = missingProject)).either
           badModel <- repo.create(request("bad-model").copy(modelId = missingModel)).either
-          read <- repo.findById(row.id)
-          all <- repo.findViews(RequestFilters(), 10)
+          read <- repo.findById(userId, row.id)
+          all <- repo.findViews(userId, RequestFilters(), 10)
         yield assertTrue(
           duplicate == Left(AppError.DuplicateRequest(row.id)),
           badProject == Left(AppError.ProjectNotFound(missingProject)),
           badModel == Left(AppError.ModelNotFound(missingModel.value.toString)),
           read.contains(row),
           all.map(_.request) == List(row)
+        )
+      },
+      test("keeps each user's requests private and rejects another user's project") {
+        val row = request("private")
+        val intruder = otherUser.id
+        val foreign = request("foreign-project").copy(userId = intruder)
+        for
+          repo <- seed
+          _ <- ensure(otherUser)
+          _ <- repo.create(row)
+          foreignProject <- repo.create(foreign).either
+          foreignBatch <- repo.insertAllIgnoringDuplicates(Chunk(foreign)).either
+          read <- repo.findById(intruder, row.id)
+          view <- repo.findViewById(intruder, row.id)
+          listed <- repo.list(
+            intruder,
+            RequestFilters(),
+            PageRequest(1, 20, SortField.OccurredAt, SortOrder.Desc)
+          )
+          viewed <- repo.findViews(intruder, RequestFilters(), 10)
+          updated <- repo.update(intruder, row.copy(latencyMs = Some(1L)), 1).either
+          deleted <- repo.delete(intruder, row.id, 1).either
+          kept <- repo.findById(userId, row.id)
+        yield assertTrue(
+          foreignProject == Left(AppError.ProjectNotFound(project.id)),
+          foreignBatch == Left(AppError.ProjectNotFound(project.id)),
+          read.isEmpty,
+          view.isEmpty,
+          listed.items.isEmpty && listed.total == 0,
+          viewed.isEmpty,
+          updated == Left(AppError.RequestNotFound(row.id)),
+          deleted == Left(AppError.RequestNotFound(row.id)),
+          kept.contains(row)
         )
       },
       test("increments the version on update and rejects stale updates and deletions") {
@@ -87,15 +120,15 @@ object AIRequestRepositoryContract:
         for
           repo <- seed
           _ <- repo.create(row)
-          updated <- repo.update(changed, 1)
-          staleUpdate <- repo.update(changed, 1).either
-          staleDelete <- repo.delete(row.id, 1).either
-          afterConflict <- repo.findById(row.id)
-          _ <- repo.delete(row.id, 2)
-          afterDelete <- repo.findById(row.id)
-          deletedUpdate <- repo.update(changed, 2).either
-          deletedDelete <- repo.delete(row.id, 2).either
-          deletedView <- repo.findViewById(row.id)
+          updated <- repo.update(userId, changed, 1)
+          staleUpdate <- repo.update(userId, changed, 1).either
+          staleDelete <- repo.delete(userId, row.id, 1).either
+          afterConflict <- repo.findById(userId, row.id)
+          _ <- repo.delete(userId, row.id, 2)
+          afterDelete <- repo.findById(userId, row.id)
+          deletedUpdate <- repo.update(userId, changed, 2).either
+          deletedDelete <- repo.delete(userId, row.id, 2).either
+          deletedView <- repo.findViewById(userId, row.id)
         yield assertTrue(
           updated == changed.copy(version = 2),
           staleUpdate == conflict,
@@ -121,9 +154,9 @@ object AIRequestRepositoryContract:
           )
           repeated <- repo.insertAllIgnoringDuplicates(Chunk(first, second))
           rejected <- repo.insertAllIgnoringDuplicates(Chunk(third, invalid)).either
-          initial <- repo.findById(first.id)
-          rolledBack <- repo.findById(third.id)
-          rows <- repo.findViews(RequestFilters(), 10)
+          initial <- repo.findById(userId, first.id)
+          rolledBack <- repo.findById(userId, third.id)
+          rows <- repo.findViews(userId, RequestFilters(), 10)
         yield assertTrue(
           inserted == 1,
           repeated == 0,

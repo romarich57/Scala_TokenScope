@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router'
-import { FolderKanban, LayoutDashboard, ListOrdered, Moon, Settings, Sun, Telescope } from 'lucide-react'
+import { FolderKanban, LayoutDashboard, ListOrdered, LogOut, Moon, Settings, Sun, Telescope } from 'lucide-react'
+import { useSession, useSignOut } from '../features/auth/useSession'
 import { useTheme } from './useTheme'
 
 const NAVIGATION = [
@@ -12,6 +13,8 @@ const NAVIGATION = [
 /** Side navigation and page area (PRD §7.2). */
 export function Layout() {
   const { theme, toggle } = useTheme()
+  const { data: user } = useSession()
+  const signOut = useSignOut()
 
   return (
     <div className="flex min-h-screen">
@@ -51,6 +54,21 @@ export function Layout() {
           {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
           {theme === 'dark' ? 'Light mode' : 'Dark mode'}
         </button>
+
+        <div className="mt-2 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+          <p className="truncate px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400" title={user?.username}>
+            {user?.username}
+          </p>
+          <button
+            type="button"
+            onClick={() => signOut.mutate()}
+            disabled={signOut.isPending}
+            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-50 disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-800/60"
+          >
+            <LogOut className="size-4" />
+            Sign out
+          </button>
+        </div>
       </aside>
 
       <main className="min-w-0 flex-1 px-8 py-6">

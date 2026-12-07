@@ -15,13 +15,14 @@ object ImportRepositoryContract:
         val path = "/work/one/shared"
         val other = "/work/two/shared"
         for
+          _ <- ensureUser
           projects <- ZIO.service[ProjectRepository]
           results <- simultaneous(List.fill(50)(path))(p =>
-            projects.findOrCreateByPath(p, "Shared", now)
+            projects.findOrCreateByPath(userId, p, "Shared", now)
           )
-          second <- projects.findOrCreateByPath(other, "Shared", now)
-          again <- projects.findOrCreateByPath(other, "Different name", now)
-          all <- projects.list
+          second <- projects.findOrCreateByPath(userId, other, "Shared", now)
+          again <- projects.findOrCreateByPath(userId, other, "Different name", now)
+          all <- projects.list(userId)
         yield assertTrue(
           results.count(_.created) == 1,
           results.map(_.value.id).toSet.size == 1,
@@ -35,13 +36,35 @@ object ImportRepositoryContract:
       },
       test("allocates different slugs for concurrent creation of projects with the same name") {
         for
+          _ <- ensureUser
           projects <- ZIO.service[ProjectRepository]
           results <- simultaneous(List("/one/same", "/two/same", "/three/same"))(
-            projects.findOrCreateByPath(_, "Same", now)
+            projects.findOrCreateByPath(userId, _, "Same", now)
           )
         yield assertTrue(
           results.forall(_.created),
           results.map(_.value.slug).toSet == Set("same", "same-2", "same-3")
+        )
+      },
+      test("gives each user their own project for the same working directory") {
+        val path = "/work/shared-by-two-users"
+        for
+          _ <- ensureUser
+          _ <- ensure(otherUser)
+          projects <- ZIO.service[ProjectRepository]
+          mine <- projects.findOrCreateByPath(userId, path, "Two users", now)
+          theirs <- projects.findOrCreateByPath(otherUser.id, path, "Two users", now)
+          mineAgain <- projects.findOrCreateByPath(userId, path, "Two users", now)
+          myList <- projects.list(userId)
+          theirList <- projects.list(otherUser.id)
+        yield assertTrue(
+          mine.created,
+          theirs.created,
+          mine.value.id != theirs.value.id,
+          mine.value.slug == theirs.value.slug,
+          mineAgain.value == mine.value,
+          myList.contains(mine.value) && !myList.contains(theirs.value),
+          theirList.contains(theirs.value) && !theirList.contains(mine.value)
         )
       },
       test("finds concurrently discovered models and preserves already configured prices") {

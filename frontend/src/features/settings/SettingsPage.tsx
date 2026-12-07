@@ -1,13 +1,15 @@
 import { PageHeader } from '../../components/PageHeader'
+import { AccountPanel } from './AccountPanel'
 import { LocalImportPanel } from './LocalImportPanel'
 import { ModelsPanel } from './ModelsPanel'
 
-/** Providers, models, prices and local session import (PRD §7.7). */
+/** Account, providers, models, prices and local session import (PRD §7.7). */
 export function SettingsPage() {
   return (
     <>
-      <PageHeader title="Settings" description="Catalogue of providers and models, prices, and local session import." />
+      <PageHeader title="Settings" description="Account, catalogue of providers and models, prices, and local session import." />
       <div className="flex flex-col gap-6">
+        <AccountPanel />
         <ModelsPanel />
         <LocalImportPanel />
       </div>

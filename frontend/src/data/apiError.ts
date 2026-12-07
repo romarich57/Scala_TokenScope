@@ -20,6 +20,11 @@ export class ApiError extends Error {
     return this.code === 'BACKEND_UNAVAILABLE' || this.code === 'DATABASE_UNAVAILABLE'
   }
 
+  /** No valid session: the user must sign in again. */
+  get isUnauthorized(): boolean {
+    return this.status === 401
+  }
+
   get isVersionConflict(): boolean {
     return this.code === 'VERSION_CONFLICT'
   }
@@ -63,6 +68,10 @@ export function describeError(error: unknown): ErrorDescription {
         detail: 'This consumption was modified since you opened it. Reload it to see the latest version.',
         unavailable: false,
       }
+    case 'UNAUTHORIZED':
+      return { title: 'Not signed in', detail: error.message, unavailable: false }
+    case 'DUPLICATE_USERNAME':
+      return { title: 'Username taken', detail: 'Choose another username.', unavailable: false }
     case 'IMPORT_ALREADY_RUNNING':
       return { title: 'Import already running', detail: 'Wait for the current import to finish.', unavailable: false }
     default:

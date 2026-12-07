@@ -1,7 +1,7 @@
 package tokenscope.infrastructure.persistence.postgres
 
 import java.sql.PreparedStatement
-import tokenscope.domain.model.AIRequest
+import tokenscope.domain.model.{AIRequest, UserId}
 
 /** Statements that write a consumption. Insert and update share the first 15 parameters. */
 private[postgres] object RequestWrites:
@@ -9,8 +9,8 @@ private[postgres] object RequestWrites:
     """INSERT INTO ai_requests (project_id, model_id, input_tokens, output_tokens, cache_read_tokens,
       |  cache_write_tokens, input_price_snapshot, output_price_snapshot, cache_read_price_snapshot,
       |  cache_write_price_snapshot, cost_usd, latency_ms, status, occurred_at, updated_at,
-      |  id, source, created_at, version)
-      |VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""".stripMargin
+      |  id, user_id, source, created_at, version)
+      |VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""".stripMargin
 
   // Optimistic locking in one statement: the row changes only if its version is still the expected
   // one, and `version + 1` is computed by PostgreSQL. `source`, `created_at` and `id` never change.
@@ -19,19 +19,26 @@ private[postgres] object RequestWrites:
       |  cache_read_tokens = ?, cache_write_tokens = ?, input_price_snapshot = ?, output_price_snapshot = ?,
       |  cache_read_price_snapshot = ?, cache_write_price_snapshot = ?, cost_usd = ?, latency_ms = ?,
       |  status = ?, occurred_at = ?, updated_at = ?, version = version + 1
-      |WHERE id = ? AND version = ? RETURNING *""".stripMargin
+      |WHERE id = ? AND user_id = ? AND version = ? RETURNING *""".stripMargin
 
   def insert(statement: PreparedStatement, request: AIRequest): Unit =
     bindFields(statement, request)
     statement.setObject(16, request.id.value)
-    statement.setString(17, request.source.wire)
-    Jdbc.writeInstant(statement, 18, request.createdAt)
-    statement.setLong(19, request.version)
+    statement.setObject(17, request.userId.value)
+    statement.setString(18, request.source.wire)
+    Jdbc.writeInstant(statement, 19, request.createdAt)
+    statement.setLong(20, request.version)
 
-  def update(statement: PreparedStatement, request: AIRequest, expectedVersion: Long): Unit =
+  def update(
+      statement: PreparedStatement,
+      userId: UserId,
+      request: AIRequest,
+      expectedVersion: Long
+  ): Unit =
     bindFields(statement, request)
     statement.setObject(16, request.id.value)
-    statement.setLong(17, expectedVersion)
+    statement.setObject(17, userId.value)
+    statement.setLong(18, expectedVersion)
 
   private def bindFields(statement: PreparedStatement, request: AIRequest): Unit =
     statement.setObject(1, request.projectId.value)

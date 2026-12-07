@@ -3,6 +3,7 @@ package tokenscope.api
 import java.nio.file.Path
 import tokenscope.AppLayers
 import tokenscope.application.catalog.CatalogSeeder
+import tokenscope.application.service.AuthService
 import tokenscope.domain.error.AppError
 import tokenscope.infrastructure.config.ImportConfig
 import tokenscope.infrastructure.ingest.LocalSessionScanner
@@ -17,6 +18,9 @@ private[api] object ApiTestSupport:
       LocalSessionScanner.layer) >>> AppLayers.memory
   val prefix = "/api/v1"
   val allowedOrigin = "http://localhost:5173"
+  val defaultUsername = "test-user"
+  val defaultPassword = "password123"
+
   val api: Routes[ApiRoutes.Services, Nothing] =
     ApiRoutes.routes("memory", ZIO.succeed(true), Set(allowedOrigin))
 
@@ -39,18 +43,52 @@ private[api] object ApiTestSupport:
           case _ => false
         }
 
+    def sessionToken: Option[String] =
+      headers
+        .get("set-cookie")
+        .flatMap { raw =>
+          raw
+            .split(";")
+            .map(_.trim)
+            .collectFirst {
+              case part if part.startsWith("tokenscope_session=") =>
+                part.stripPrefix("tokenscope_session=")
+            }
+        }
+
+  def sessionCookie(token: String): Headers =
+    Headers("cookie", s"tokenscope_session=$token")
+
+  def defaultToken: ZIO[AuthService, Throwable, String] =
+    ZIO
+      .serviceWithZIO[AuthService] { auth =>
+        auth.register(defaultUsername, defaultPassword).ignore *>
+          auth.login(defaultUsername, defaultPassword).map(_._1)
+      }
+      .mapError(err => IllegalStateException(s"Default auth failed: $err"))
+
   def call(
       path: String,
       method: Method = Method.GET,
       json: String = "",
       headers: Headers = Headers.empty,
-      routes: Routes[ApiRoutes.Services, Nothing] = api
+      routes: Routes[ApiRoutes.Services, Nothing] = api,
+      auth: Boolean = true
   ): ZIO[ApiRoutes.Services & Scope, Throwable, Reply] =
-    toUrl(path).flatMap(url =>
-      val body = if json.isEmpty then Body.empty
-      else Body.fromString(json).contentType(MediaType.application.json)
-      run(Request(method = method, url = url, headers = headers, body = body), routes)
-    )
+    for
+      url <- toUrl(path)
+      effectiveHeaders <-
+        if auth && headers.get("cookie").isEmpty then
+          defaultToken.map(token => headers ++ sessionCookie(token))
+        else ZIO.succeed(headers)
+      body =
+        if json.isEmpty then Body.empty
+        else Body.fromString(json).contentType(MediaType.application.json)
+      reply <- run(
+        Request(method = method, url = url, headers = effectiveHeaders, body = body),
+        routes
+      )
+    yield reply
 
   def toUrl(path: String): Task[URL] =
     ZIO.fromEither(URL.decode(path)).mapError(e => IllegalArgumentException(e.getMessage))
@@ -66,9 +104,13 @@ private[api] object ApiTestSupport:
   def seed[R, E, A](effect: ZIO[AppLayers.Live & R, E, A]): ZIO[R & Scope, E | AppError, A] =
     (CatalogSeeder.seed *> effect).provideSomeLayer[R & Scope](memory)
 
-  def project(name: String): ZIO[ApiRoutes.Services & Scope, Throwable, String] =
-    call(s"$prefix/projects", Method.POST, s"""{"name":"$name"}""").flatMap(reply =>
-      ZIO
-        .fromOption(reply.text("id"))
-        .orElseFail(IllegalStateException(s"Project creation failed: ${reply.body}"))
+  def project(
+      name: String,
+      headers: Headers = Headers.empty
+  ): ZIO[ApiRoutes.Services & Scope, Throwable, String] =
+    call(s"$prefix/projects", Method.POST, s"""{"name":"$name"}""", headers = headers).flatMap(
+      reply =>
+        ZIO
+          .fromOption(reply.text("id"))
+          .orElseFail(IllegalStateException(s"Project creation failed: ${reply.body}"))
     )

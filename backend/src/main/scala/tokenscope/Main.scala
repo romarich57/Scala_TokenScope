@@ -4,6 +4,7 @@ import tokenscope.api.ApiRoutes
 import tokenscope.application.catalog.CatalogSeeder
 import tokenscope.application.service.ImportService
 import tokenscope.domain.error.AppError
+import tokenscope.domain.model.UserId
 import tokenscope.infrastructure.config.{AppConfig, StorageMode}
 import tokenscope.infrastructure.ingest.LocalSessionScanner
 import tokenscope.infrastructure.persistence.postgres.{Database, Migrations}
@@ -47,7 +48,7 @@ object Main extends ZIOAppDefault:
       for
         _ <- CatalogSeeder.seed.mapError(startupError("Catalogue initialization failed", _))
         _ <- ZIO.foreachDiscard(config.imports.interval)(interval =>
-          ZIO.serviceWithZIO[ImportService](_.runPeriodically(interval))
+          ZIO.serviceWithZIO[ImportService](_.runPeriodically(UserId.system, interval))
         )
         _ <- ZIO.logInfo(
           s"TokenScope starting on ${config.serverHost}:${config.serverPort} (storage: $storage)"

@@ -6,7 +6,7 @@ import tokenscope.application.ingest.*
 import tokenscope.application.repository.*
 import tokenscope.domain.error.AppError
 import tokenscope.domain.ingest.*
-import tokenscope.domain.model.ProviderId
+import tokenscope.domain.model.{ProviderId, UserId}
 import zio.*
 
 /** Import of local Claude Code and Codex sessions (PRD FR-11).
@@ -17,41 +17,45 @@ import zio.*
   *   - inside an import, up to four files are read in parallel;
   *   - `fingerprints` and `lastReport` are `Ref`s, so the status endpoint can read them while an
   *     import runs.
+  *
+  * The import reads the session files of the machine running the backend and stores them in the
+  * account of the user who starts it. Fingerprints and reports are kept per user, so a file already
+  * imported by one user is still imported for another.
   */
 final class ImportService private (
     scanner: SessionScanner,
     providers: ProviderRepository,
     batch: ImportBatch,
     gate: Semaphore,
-    fingerprints: Ref[Map[Path, FileFingerprint]],
-    lastReport: Ref[Option[ImportReport]]
+    fingerprints: Ref[Map[(UserId, Path), FileFingerprint]],
+    lastReport: Ref[Map[UserId, ImportReport]]
 ):
   private val fileParallelism = 4
   private val batchSize = 500
   private val tools = ImportTool.values.toList
 
   /** Runs one import, or fails with `ImportAlreadyRunning` if another one holds the permit. */
-  def runOnce: IO[AppError, ImportReport] =
-    gate.tryWithPermit(run).someOrFail(AppError.ImportAlreadyRunning)
+  def runOnce(userId: UserId): IO[AppError, ImportReport] =
+    gate.tryWithPermit(run(userId)).someOrFail(AppError.ImportAlreadyRunning)
 
-  def status: IO[AppError, ImportStatus] =
+  def status(userId: UserId): IO[AppError, ImportStatus] =
     for
       sources <- ZIO.foreach(tools)(tool => scanner.available(tool).map(DetectedSource(tool, _)))
       available <- gate.available
-      report <- lastReport.get
+      report <- lastReport.get.map(_.get(userId))
     yield ImportStatus(available == 0, report, sources)
 
   /** Runs an import now, then `interval` after the end of each attempt. The fiber belongs to the
     * caller's scope, so it stops with the server. A failure is logged and never ends the loop.
     */
-  def runPeriodically(interval: Duration): ZIO[Scope, Nothing, Unit] =
-    runOnce
+  def runPeriodically(userId: UserId, interval: Duration): ZIO[Scope, Nothing, Unit] =
+    runOnce(userId)
       .catchAllCause(ImportService.logPeriodicFailure)
       .repeat(Schedule.spaced(interval))
       .forkScoped
       .unit
 
-  private def run: IO[AppError, ImportReport] =
+  private def run(userId: UserId): IO[AppError, ImportReport] =
     for
       started <- Clock.instant
       // Files whose size and modification time match the previous import are skipped. This state is
@@ -61,9 +65,9 @@ final class ImportService private (
       work = sources.flatMap((tool, source) => source.files.map(tool -> _))
       outcomes <- ZIO
         .foreachPar(work) { (tool, file) =>
-          if previous.get(file.path).contains(file.fingerprint) then
+          if previous.get((userId, file.path)).contains(file.fingerprint) then
             ZIO.succeed((tool, true, ImportCounts()))
-          else importFile(tool, file, started).map(counts => (tool, false, counts))
+          else importFile(userId, tool, file, started).map(counts => (tool, false, counts))
         }
         .withParallelism(fileParallelism)
       reports = sources.map { (tool, source) =>
@@ -84,10 +88,11 @@ final class ImportService private (
       total = outcomes.iterator.map(_._3).foldLeft(ImportCounts())(_ + _)
       finished <- Clock.instant
       report = ImportReport(started, finished, reports, total.projectsCreated, total.modelsCreated)
-      _ <- lastReport.set(Some(report))
+      _ <- lastReport.update(_.updated(userId, report))
     yield report
 
   private def importFile(
+      userId: UserId,
       tool: ImportTool,
       file: SessionFile,
       now: Instant
@@ -115,14 +120,15 @@ final class ImportService private (
         if entries.isEmpty then ZIO.succeed((totals + invalid, stillReadable))
         else
           providerId(tool)
-            .flatMap(batch.persist(entries, _, now))
+            .flatMap(batch.persist(userId, entries, _, now))
             .map(next => (totals + next + invalid, stillReadable))
     }
     outcome.flatMap { (counts, readable) =>
       // The fingerprint is recorded only after every batch of a fully read file is committed. A
       // failed, unreadable or interrupted file is read again next time; its committed rows are then
       // counted as duplicates thanks to their deterministic IDs.
-      if readable then fingerprints.update(_.updated(file.path, file.fingerprint)).as(counts)
+      if readable then
+        fingerprints.update(_.updated((userId, file.path), file.fingerprint)).as(counts)
       else
         // No path in the log: it would reveal the user's directory names.
         ZIO
@@ -156,8 +162,8 @@ object ImportService:
         models <- ZIO.service[ModelRepository]
         requests <- ZIO.service[AIRequestRepository]
         gate <- Semaphore.make(1)
-        fingerprints <- Ref.make(Map.empty[Path, FileFingerprint])
-        last <- Ref.make(Option.empty[ImportReport])
+        fingerprints <- Ref.make(Map.empty[(UserId, Path), FileFingerprint])
+        last <- Ref.make(Map.empty[UserId, ImportReport])
       yield new ImportService(
         scanner,
         providers,

@@ -30,12 +30,12 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
   }
 
   private def schema(firstMigration: Int) = suite("Schema and precision")(
-    test("applies both migrations once and reports no work on repeat") {
+    test("applies every migration once and reports no work on repeat") {
       for
         repeated <- Migrations.migrate
         database <- ZIO.service[Database]
         ready <- database.ready
-      yield assertTrue(firstMigration == 2, repeated == 0, ready)
+      yield assertTrue(firstMigration == 4, repeated == 0, ready)
     },
     test("rejects partial token fields and out-of-range totals in direct SQL") {
       val row = request("check")
@@ -63,8 +63,8 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
             }
           )
           .exit
-        stored <- repo.findById(row.id)
-        storedUnknown <- repo.findById(unknown.id)
+        stored <- repo.findById(userId, row.id)
+        storedUnknown <- repo.findById(userId, unknown.id)
         states = List(partial, overflow).flatMap(_.causeOption.toList.flatMap(_.defects.collect {
           case error: SQLException => error.getSQLState
         }))
@@ -82,9 +82,9 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
       for
         repo <- seed
         _ <- repo.create(row)
-        saved <- repo.findById(row.id)
+        saved <- repo.findById(userId, row.id)
         ordered <- repo
-          .list(RequestFilters(), PageRequest(1, 20, SortField.TotalTokens, SortOrder.Desc))
+          .list(userId, RequestFilters(), PageRequest(1, 20, SortField.TotalTokens, SortOrder.Desc))
       yield assertTrue(
         saved.contains(row),
         saved
@@ -101,11 +101,12 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
         repo <- seed
         saved <- repo.create(row)
         included <- repo.findViews(
+          userId,
           RequestFilters(from = Some(storedInstant), to = Some(storedInstant.plusNanos(1))),
           5
         )
-        after <- repo.findViews(RequestFilters(from = Some(storedInstant.plusNanos(1))), 5)
-        before <- repo.findViews(RequestFilters(to = Some(storedInstant)), 5)
+        after <- repo.findViews(userId, RequestFilters(from = Some(storedInstant.plusNanos(1))), 5)
+        before <- repo.findViews(userId, RequestFilters(to = Some(storedInstant)), 5)
       yield assertTrue(
         saved.occurredAt == storedInstant,
         included.map(_.request.id) == List(row.id),
