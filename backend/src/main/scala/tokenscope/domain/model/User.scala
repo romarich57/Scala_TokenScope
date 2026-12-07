@@ -3,8 +3,10 @@ package tokenscope.domain.model
 import java.time.Instant
 import java.util.UUID
 
+final case class UserId(value: UUID)
+
 final case class User(
-    id: UUID,
+    id: UserId,
     username: String,
     password: String,
     telemetryToken: String,
@@ -12,7 +14,7 @@ final case class User(
 )
 
 final case class UserProfile(
-    id: UUID,
+    id: UserId,
     username: String,
     telemetryToken: String
 )
