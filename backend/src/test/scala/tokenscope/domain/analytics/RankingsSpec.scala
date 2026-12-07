@@ -114,10 +114,11 @@ object RankingsSpec extends ZIOSpecDefault:
       )
     },
     test("project stats retain empty projects and report the last matching request") {
-      val project = Project(projectId, "Usage", "usage", None, None, date)
-      val emptyB = Project(secondProject, "Bravo", "bravo", None, None, date)
+      val project = Project(projectId, userId, "Usage", "usage", None, None, date)
+      val emptyB = Project(secondProject, userId, "Bravo", "bravo", None, None, date)
       val emptyA = Project(
         ProjectId(DeterministicUuid.from("project:alpha")),
+        userId,
         "Alpha",
         "alpha",
         None,

@@ -12,7 +12,7 @@ object RequestConcurrencySpec extends ZIOSpecDefault:
       for
         repo <- seed
         _ <- simultaneous(rows)(repo.create)
-        persisted <- repo.findViews(RequestFilters(), 1001)
+        persisted <- repo.findViews(userId, RequestFilters(), 1001)
       yield assertTrue(
         persisted.size == 1000,
         persisted.map(_.request.id).toSet == rows.map(_.id).toSet
@@ -23,7 +23,7 @@ object RequestConcurrencySpec extends ZIOSpecDefault:
       for
         repo <- seed
         results <- simultaneous(List.fill(100)(row))(repo.create(_).either)
-        persisted <- repo.findViews(RequestFilters(), 101)
+        persisted <- repo.findViews(userId, RequestFilters(), 101)
       yield assertTrue(
         results.count(_.isRight) == 1,
         results.count(_ == Left(AppError.DuplicateRequest(row.id))) == 99,
@@ -36,9 +36,9 @@ object RequestConcurrencySpec extends ZIOSpecDefault:
         repo <- seed
         _ <- repo.create(row)
         results <- simultaneous((1 to 20).toList) { n =>
-          repo.update(row.copy(latencyMs = Some(n.toLong)), 1).either
+          repo.update(userId, row.copy(latencyMs = Some(n.toLong)), 1).either
         }
-        persisted <- repo.findById(row.id)
+        persisted <- repo.findById(userId, row.id)
       yield assertTrue(
         results.count(_.isRight) == 1,
         results.count(_ == Left(AppError.VersionConflict(row.id, 1, 2))) == 19,
@@ -51,10 +51,10 @@ object RequestConcurrencySpec extends ZIOSpecDefault:
         repo <- seed
         _ <- repo.create(row)
         results <- simultaneous(List(true, false)) { delete =>
-          if delete then repo.delete(row.id, 1).either
-          else repo.update(row.copy(latencyMs = Some(77)), 1).unit.either
+          if delete then repo.delete(userId, row.id, 1).either
+          else repo.update(userId, row.copy(latencyMs = Some(77)), 1).unit.either
         }
-        persisted <- repo.findById(row.id)
+        persisted <- repo.findById(userId, row.id)
       yield assertTrue(
         results.count(_.isRight) == 1,
         if results.headOption.contains(Right(())) then
