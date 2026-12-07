@@ -24,7 +24,7 @@ final class DemoService(
   def load(userId: UserId): IO[AppError, DemoLoadReport] =
     for
       now <- Clock.instant
-      demo = DemoDataset.generate(now)
+      demo = DemoDataset.generate(userId, now)
       userProjects = demo.projects.map(_.copy(userId = userId))
       projectInsertions <- ZIO.foreach(userProjects)(projects.insertIfAbsent)
       persistedProjects <- projects.list(userId).map(
