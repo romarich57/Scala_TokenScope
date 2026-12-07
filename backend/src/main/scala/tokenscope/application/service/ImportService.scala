@@ -6,7 +6,7 @@ import tokenscope.application.ingest.*
 import tokenscope.application.repository.*
 import tokenscope.domain.error.AppError
 import tokenscope.domain.ingest.*
-import tokenscope.domain.model.ProviderId
+import tokenscope.domain.model.{ProviderId, UserId}
 import zio.*
 
 /** Import of local Claude Code and Codex sessions (PRD FR-11).
@@ -31,10 +31,10 @@ final class ImportService private (
   private val tools = ImportTool.values.toList
 
   /** Runs one import, or fails with `ImportAlreadyRunning` if another one holds the permit. */
-  def runOnce: IO[AppError, ImportReport] =
-    gate.tryWithPermit(run).someOrFail(AppError.ImportAlreadyRunning)
+  def runOnce(userId: UserId): IO[AppError, ImportReport] =
+    gate.tryWithPermit(run(userId)).someOrFail(AppError.ImportAlreadyRunning)
 
-  def status: IO[AppError, ImportStatus] =
+  def status(userId: UserId): IO[AppError, ImportStatus] =
     for
       sources <- ZIO.foreach(tools)(tool => scanner.available(tool).map(DetectedSource(tool, _)))
       available <- gate.available
@@ -44,14 +44,14 @@ final class ImportService private (
   /** Runs an import now, then `interval` after the end of each attempt. The fiber belongs to the
     * caller's scope, so it stops with the server. A failure is logged and never ends the loop.
     */
-  def runPeriodically(interval: Duration): ZIO[Scope, Nothing, Unit] =
-    runOnce
+  def runPeriodically(userId: UserId, interval: Duration): ZIO[Scope, Nothing, Unit] =
+    runOnce(userId)
       .catchAllCause(ImportService.logPeriodicFailure)
       .repeat(Schedule.spaced(interval))
       .forkScoped
       .unit
 
-  private def run: IO[AppError, ImportReport] =
+  private def run(userId: UserId): IO[AppError, ImportReport] =
     for
       started <- Clock.instant
       // Files whose size and modification time match the previous import are skipped. This state is
@@ -63,7 +63,7 @@ final class ImportService private (
         .foreachPar(work) { (tool, file) =>
           if previous.get(file.path).contains(file.fingerprint) then
             ZIO.succeed((tool, true, ImportCounts()))
-          else importFile(tool, file, started).map(counts => (tool, false, counts))
+          else importFile(userId, tool, file, started).map(counts => (tool, false, counts))
         }
         .withParallelism(fileParallelism)
       reports = sources.map { (tool, source) =>
@@ -88,6 +88,7 @@ final class ImportService private (
     yield report
 
   private def importFile(
+      userId: UserId,
       tool: ImportTool,
       file: SessionFile,
       now: Instant
@@ -115,7 +116,7 @@ final class ImportService private (
         if entries.isEmpty then ZIO.succeed((totals + invalid, stillReadable))
         else
           providerId(tool)
-            .flatMap(batch.persist(entries, _, now))
+            .flatMap(batch.persist(userId, entries, _, now))
             .map(next => (totals + next + invalid, stillReadable))
     }
     outcome.flatMap { (counts, readable) =>
