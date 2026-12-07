@@ -3,7 +3,7 @@ package tokenscope.infrastructure.persistence.postgres
 import java.sql.PreparedStatement
 import java.time.Instant
 import java.time.temporal.ChronoUnit.MICROS
-import tokenscope.domain.model.{RequestFilters, SortField, SortOrder}
+import tokenscope.domain.model.{RequestFilters, SortField, SortOrder, UserId}
 
 /** SQL fragments for reading consumptions. Filter values are always bound as parameters; only fixed
   * text from this file is concatenated into the query.
@@ -30,8 +30,9 @@ private[postgres] object RequestSql:
       parts.iterator.zipWithIndex.foreach { case ((_, set), index) => set(statement, index + 1) }
       parts.size + 1
 
-  def filters(filters: RequestFilters): Where =
-    val parts = List(
+  def filters(userId: UserId, filters: RequestFilters): Where =
+    val userTerm: (String, Argument) = ("r.user_id = ?", (s, i) => s.setObject(i, userId.value))
+    val parts = userTerm :: List(
       term(filters.projectId, "r.project_id = ?")((s, i, v) => s.setObject(i, v.value)),
       term(filters.providerId, "m.provider_id = ?")((s, i, v) => s.setObject(i, v.value)),
       term(filters.modelId, "r.model_id = ?")((s, i, v) => s.setObject(i, v.value)),

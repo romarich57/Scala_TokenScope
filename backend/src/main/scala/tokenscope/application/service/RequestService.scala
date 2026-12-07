@@ -17,30 +17,34 @@ final class RequestService(
     models: ModelRepository,
     providers: ProviderRepository
 ):
-  def create(raw: CreateRequestInput): IO[AppError, RequestView] =
+  def create(userId: UserId, raw: CreateRequestInput): IO[AppError, RequestView] =
     for
       valid <- ZIO.fromEither(RequestValidation.create(raw))
-      association <- resolve(valid.data)
+      association <- resolve(userId, valid.data)
       // A client-supplied UUID makes retries idempotent: a repeated POST gets 409, not a duplicate.
       id <- valid.id.fold(Random.nextUUID.map(RequestId(_)))(ZIO.succeed(_))
       now <- Clock.instant
-      request = record(valid.data, association.model, id, valid.source, now)
+      request = record(userId, valid.data, association.model, id, valid.source, now)
       stored <- requests.create(request)
     yield association.view(stored)
 
-  def get(id: RequestId): IO[AppError, RequestView] =
-    requests.findViewById(id).someOrFail(AppError.RequestNotFound(id))
+  def get(userId: UserId, id: RequestId): IO[AppError, RequestView] =
+    requests.findViewById(userId, id).someOrFail(AppError.RequestNotFound(id))
 
-  def list(filters: RequestFilters, page: PageRequest): IO[AppError, Page[RequestView]] =
-    requests.list(filters, page)
+  def list(
+      userId: UserId,
+      filters: RequestFilters,
+      page: PageRequest
+  ): IO[AppError, Page[RequestView]] =
+    requests.list(userId, filters, page)
 
-  def update(id: RequestId, raw: UpdateRequestInput): IO[AppError, RequestView] =
+  def update(userId: UserId, id: RequestId, raw: UpdateRequestInput): IO[AppError, RequestView] =
     for
       // This read may already be stale when the write happens. That is safe: `requests.update`
       // re-checks `expectedVersion` atomically and rejects the write if the row has changed.
-      existing <- requests.findById(id).someOrFail(AppError.RequestNotFound(id))
+      existing <- requests.findById(userId, id).someOrFail(AppError.RequestNotFound(id))
       valid <- ZIO.fromEither(RequestValidation.update(raw))
-      association <- resolve(valid.data)
+      association <- resolve(userId, valid.data)
       now <- Clock.instant
       // Editing the same model must not introduce a more recent price into history.
       price =
@@ -57,15 +61,16 @@ final class RequestService(
         occurredAt = valid.data.occurredAt,
         updatedAt = now
       )
-      stored <- requests.update(changed, valid.expectedVersion)
+      stored <- requests.update(userId, changed, valid.expectedVersion)
     yield association.view(stored)
 
-  def delete(id: RequestId, expectedVersion: Long): IO[AppError, Unit] =
-    requests.delete(id, expectedVersion)
+  def delete(userId: UserId, id: RequestId, expectedVersion: Long): IO[AppError, Unit] =
+    requests.delete(userId, id, expectedVersion)
 
   // The model's prices are copied into the consumption: a later price change in the catalogue never
   // alters the cost of past consumptions (PRD FR-05).
   private def record(
+      userId: UserId,
       data: RequestData,
       model: Model,
       id: RequestId,
@@ -74,6 +79,7 @@ final class RequestService(
   ): AIRequest =
     AIRequest(
       id,
+      userId,
       data.projectId,
       model.id,
       data.usage,
@@ -88,11 +94,11 @@ final class RequestService(
       1
     )
 
-  private def resolve(data: RequestData): IO[AppError, Association] =
+  private def resolve(userId: UserId, data: RequestData): IO[AppError, Association] =
     // These reads are safe outside the write: projects and models cannot be deleted.
     for
       project <- projects
-        .findById(data.projectId)
+        .findById(userId, data.projectId)
         .someOrFail(AppError.ProjectNotFound(data.projectId))
       resolved <- resolveModel(data.model)
     yield Association(project, resolved._1, resolved._2)

@@ -8,6 +8,7 @@ import zio.{Ref, ULayer, ZLayer}
   * instance) is checked and published in one atomic step, like a transaction.
   */
 final case class Store(
+    users: Map[UserId, User],
     providers: Map[ProviderId, Provider],
     models: Map[ModelId, Model],
     projects: Map[ProjectId, Project],
@@ -31,4 +32,4 @@ final case class Store(
 object Store:
   /** Created once per application: in memory mode this `Ref` is the only source of truth. */
   val layer: ULayer[Ref[Store]] =
-    ZLayer.fromZIO(Ref.make(Store(Map.empty, Map.empty, Map.empty, Map.empty)))
+    ZLayer.fromZIO(Ref.make(Store(Map.empty, Map.empty, Map.empty, Map.empty, Map.empty)))

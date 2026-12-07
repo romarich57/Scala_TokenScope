@@ -158,13 +158,14 @@ frontend/src/
 │   ├── httpClient.ts    fetch, query string, conversion des réponses d'erreur
 │   ├── apiError.ts      ApiError (format PRD §12) et describeError (texte affiché)
 │   ├── types.ts         Types TypeScript du contrat de l'API (DTO)
-│   └── requests.ts, stats.ts, catalog.ts, imports.ts  une fonction par endpoint
+│   └── auth.ts, requests.ts, stats.ts, catalog.ts, imports.ts  une fonction par endpoint
 ├── features/          FONCTIONNALITÉS : une page et ce qui lui est propre
 │   ├── queryKeys.ts     clés de cache ; une écriture invalide tout ce qui dérive des consommations
+│   ├── auth/            Page de connexion, AuthGate, session courante ; changer de compte vide le cache
 │   ├── dashboard/       DashboardPage, sections et graphiques spécifiques
 │   ├── requests/        RequestsPage, tableau, formulaire, détail, suppression, export CSV
 │   ├── projects/        ProjectsPage, création de projet
-│   ├── settings/        SettingsPage, modèles et tarifs, état de l'import
+│   ├── settings/        SettingsPage, compte et jeton de télémétrie, modèles et tarifs, état de l'import
 │   ├── imports/         Sync local sessions et rapport, chargement de la démonstration
 │   └── filters/         Filtres partagés, conservés dans l'URL, et catalogue
 ├── components/        AFFICHAGE RÉUTILISABLE : cartes, badges, états, modale, champs, graphiques

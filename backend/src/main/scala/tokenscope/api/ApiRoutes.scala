@@ -7,27 +7,28 @@ import zio.http.*
 import zio.http.codec.CodecConfig
 import zio.schema.codec.JsonCodec
 
-/** Assembles every HTTP route with the cross-cutting rules: error mapping, body size limit, JSON
-  * codec settings and CORS.
+/** Assembles every HTTP route with the cross-cutting rules: error mapping, session authentication,
+  * body size limit, JSON codec settings and CORS.
   */
 object ApiRoutes:
-  type Services = RequestService & StatsService & ProjectService & ProviderService & ModelService &
-    DemoService & ImportService
+  type Services = AuthService & RequestService & StatsService & ProjectService & ProviderService &
+    ModelService & DemoService & ImportService
 
   def routes(
       storage: String,
       ready: UIO[Boolean],
       origins: Set[String]
   ): Routes[Services, Nothing] =
-    // CORS is limited to the configured origins (the Vite dev server by default). The API uses no
-    // cookies, so credentials stay disallowed. Content-Disposition is exposed for the CSV file name.
+    // CORS is limited to the configured origins (the Vite dev server by default). Credentials are
+    // allowed so the browser sends and stores the HttpOnly session cookie. Content-Disposition is
+    // exposed for the CSV file name.
     val cors = Middleware.cors(
       Middleware.CorsConfig(
         allowedOrigin = origin =>
           Option.when(origins.contains(Header.Origin.render(origin)))(
             Header.AccessControlAllowOrigin.Specific(origin)
           ),
-        allowCredentials = Header.AccessControlAllowCredentials.DoNotAllow,
+        allowCredentials = Header.AccessControlAllowCredentials.Allow,
         exposedHeaders =
           Header.AccessControlExposeHeaders.Some(NonEmptyChunk("Content-Disposition"))
       )
@@ -38,10 +39,20 @@ object ApiRoutes:
       explicitNulls = JsonCodec.ExplicitConfig(encoding = true, decoding = true),
       rejectExtraFields = true
     )
-    val api =
-      RequestEndpoints.routes ++ CsvEndpoints.routes ++ StatsEndpoints.routes ++ ProjectEndpoints.routes ++
-        ProviderEndpoints.routes ++ ModelEndpoints.routes ++ DemoEndpoints.routes ++ ImportEndpoints.routes ++
-        HealthEndpoints.routes ++ HealthEndpoints.readiness(storage, ready) ++ ApiDocs.routes
+    // Public routes do not require a session cookie.
+    val publicApi =
+      AuthEndpoints.publicRoutes ++ HealthEndpoints.routes ++
+        HealthEndpoints.readiness(storage, ready) ++ ApiDocs.routes
+
+    // Every other /api/v1 route requires a valid session cookie and receives the current UserId.
+    val protectedApi =
+      (AuthEndpoints.protectedRoutes ++ RequestEndpoints.routes ++ CsvEndpoints.routes ++
+        StatsEndpoints.routes ++ ProjectEndpoints.routes ++ ProviderEndpoints.routes ++
+        ModelEndpoints.routes ++ DemoEndpoints.routes ++ ImportEndpoints.routes) @@
+        AuthMiddleware.requireUser
+
+    val api = publicApi ++ protectedApi
+
     // The size limit wraps each handler, so it runs before any body decoding. CORS wraps
     // everything, error responses included.
     (api

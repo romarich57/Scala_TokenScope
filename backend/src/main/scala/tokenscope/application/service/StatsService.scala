@@ -26,14 +26,14 @@ final class StatsService(
     projectsRepository: ProjectRepository,
     limit: Int
 ):
-  def report(filters: RequestFilters): IO[AppError, StatsReport] =
+  def report(userId: UserId, filters: RequestFilters): IO[AppError, StatsReport] =
     val dayRange = for
       from <- filters.from
       to <- filters.to
       // An exclusive midnight belongs to the previous day, not the next bucket.
       if from.isBefore(to)
     yield LocalDate.ofInstant(from, UTC) -> LocalDate.ofInstant(to.minusNanos(1), UTC)
-    snapshot(filters).map(views =>
+    snapshot(userId, filters).map(views =>
       StatsReport(
         StatsCalculator.summary(views),
         DailySeries.compute(views, dayRange),
@@ -44,29 +44,30 @@ final class StatsService(
     )
 
   def top(
+      userId: UserId,
       filters: RequestFilters,
       metric: RankingMetric,
       n: Int
   ): IO[AppError, List[RankingEntry]] =
-    snapshot(filters).map(TopN.rank(_, metric, n))
+    snapshot(userId, filters).map(TopN.rank(_, metric, n))
 
-  def projects(filters: RequestFilters): IO[AppError, List[ProjectStatsRow]] =
+  def projects(userId: UserId, filters: RequestFilters): IO[AppError, List[ProjectStatsRow]] =
     for
-      views <- snapshot(filters)
+      views <- snapshot(userId, filters)
       // Reading projects second keeps every project represented in the snapshot; projects cannot be deleted.
-      projects <- projectsRepository.list
+      projects <- projectsRepository.list(userId)
     yield ProjectStats.compute(projects, views)
 
-  def exportRows(filters: RequestFilters): IO[AppError, List[RequestView]] =
-    snapshot(filters).map(Paging.sortViews(_, SortField.OccurredAt, SortOrder.Desc))
+  def exportRows(userId: UserId, filters: RequestFilters): IO[AppError, List[RequestView]] =
+    snapshot(userId, filters).map(Paging.sortViews(_, SortField.OccurredAt, SortOrder.Desc))
 
   def exportDate: UIO[LocalDate] = Clock.instant.map(LocalDate.ofInstant(_, UTC))
 
   // Reads at most `limit + 1` rows: one extra row proves the limit is exceeded without counting the
   // table, and memory use stays bounded (PRD §13.6). A separate count could race with inserts.
-  private def snapshot(filters: RequestFilters): IO[AppError, List[RequestView]] =
+  private def snapshot(userId: UserId, filters: RequestFilters): IO[AppError, List[RequestView]] =
     requests
-      .findViews(filters, limit + 1)
+      .findViews(userId, filters, limit + 1)
       .flatMap(rows =>
         ZIO.fail(AppError.AnalyticsLimitExceeded(limit)).when(rows.size > limit).as(rows)
       )

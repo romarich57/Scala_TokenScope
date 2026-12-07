@@ -6,28 +6,28 @@ import scala.annotation.tailrec
 import tokenscope.application.repository.{FoundOrCreated, ProjectRepository}
 import tokenscope.domain.error.AppError
 import tokenscope.domain.ingest.ImportedProject
-import tokenscope.domain.model.{Project, ProjectId}
+import tokenscope.domain.model.{Project, ProjectId, UserId}
 import zio.{IO, URLayer, ZLayer}
 
 /** Projects in PostgreSQL. ID, slug and local path are protected by unique constraints. */
 final class PostgresProjectRepository(database: Database) extends ProjectRepository:
   private val insert =
-    "INSERT INTO projects (id, name, slug, description, local_path, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    "INSERT INTO projects (id, user_id, name, slug, description, local_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
-  def list: IO[AppError, List[Project]] =
+  def list(userId: UserId): IO[AppError, List[Project]] =
     database.transaction(connection =>
-      Jdbc.query(connection, "SELECT * FROM projects ORDER BY slug COLLATE \"C\"")(
-        Jdbc.noParameters
-      )(
-        Jdbc.all(_)(RowMappers.project)
-      )
+      Jdbc
+        .query(connection, "SELECT * FROM projects WHERE user_id = ? ORDER BY slug COLLATE \"C\"")(
+          _.setObject(1, userId.value)
+        )(Jdbc.all(_)(RowMappers.project))
     )
 
-  def findById(id: ProjectId): IO[AppError, Option[Project]] =
+  def findById(userId: UserId, id: ProjectId): IO[AppError, Option[Project]] =
     database.transaction(connection =>
-      Jdbc.query(connection, "SELECT * FROM projects WHERE id = ?")(_.setObject(1, id.value))(
-        Jdbc.first(_)(RowMappers.project)
-      )
+      Jdbc.query(connection, "SELECT * FROM projects WHERE id = ? AND user_id = ?") { statement =>
+        statement.setObject(1, id.value)
+        statement.setObject(2, userId.value)
+      }(Jdbc.first(_)(RowMappers.project))
     )
 
   def create(project: Project): IO[AppError, Project] =
@@ -49,19 +49,24 @@ final class PostgresProjectRepository(database: Database) extends ProjectReposit
   // it commits, they insert nothing and read the winner's row. A free path whose slug is taken by
   // another project retries with the next suffix (`-2`, `-3`, ...) in the same transaction.
   def findOrCreateByPath(
+      userId: UserId,
       path: String,
       name: String,
       now: Instant
   ): IO[AppError, FoundOrCreated[Project]] =
     database.transaction { connection =>
       @tailrec def trySlug(attempt: Int): FoundOrCreated[Project] =
-        val candidate = ImportedProject.candidate(path, name, now, attempt)
+        val candidate = ImportedProject.candidate(userId, path, name, now, attempt)
         val created =
           Jdbc.execute(connection, insert + " ON CONFLICT DO NOTHING")(bind(_, candidate)) == 1
         // A separate statement at READ COMMITTED can see a competing transaction's winning row.
-        val selected = Jdbc.query(connection, "SELECT * FROM projects WHERE local_path = ?")(
-          _.setString(1, path)
-        )(Jdbc.first(_)(RowMappers.project))
+        val selected = Jdbc.query(
+          connection,
+          "SELECT * FROM projects WHERE user_id = ? AND local_path = ?"
+        ) { statement =>
+          statement.setObject(1, userId.value)
+          statement.setString(2, path)
+        }(Jdbc.first(_)(RowMappers.project))
         selected match
           case Some(project) => FoundOrCreated(project, created)
           case None          =>
@@ -76,11 +81,12 @@ final class PostgresProjectRepository(database: Database) extends ProjectReposit
 
   private def bind(statement: PreparedStatement, project: Project): Unit =
     statement.setObject(1, project.id.value)
-    statement.setString(2, project.name)
-    statement.setString(3, project.slug)
-    Jdbc.optionalString(statement, 4, project.description)
-    Jdbc.optionalString(statement, 5, project.localPath)
-    Jdbc.writeInstant(statement, 6, project.createdAt)
+    statement.setObject(2, project.userId.value)
+    statement.setString(3, project.name)
+    statement.setString(4, project.slug)
+    Jdbc.optionalString(statement, 5, project.description)
+    Jdbc.optionalString(statement, 6, project.localPath)
+    Jdbc.writeInstant(statement, 7, project.createdAt)
 
 object PostgresProjectRepository:
   val layer: URLayer[Database, ProjectRepository] =

@@ -12,6 +12,7 @@ import java.time.Instant
   */
 final case class AIRequest(
     id: RequestId,
+    userId: UserId,
     projectId: ProjectId,
     modelId: ModelId,
     usage: Option[TokenUsage],

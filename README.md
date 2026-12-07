@@ -91,27 +91,47 @@ Les valeurs par défaut suffisent pour démarrer. Copiez [le fichier d'exemple](
 - **PostgreSQL** : persiste l'historique dans le volume nommé `tokenscope-data` de votre projet Compose. Un arrêt ou un redémarrage ordinaire conserve la base. L'option `docker compose down -v` supprime le volume et ses données.
 - **Mémoire** : utilise le même contrat de stockage. Le mode ne requiert ni Docker ni base et perd ses données à l'arrêt. Il convient à un essai ou à l'exécution des tests unitaires.
 
-### Données de démonstration
+### Comptes et session
 
-Depuis la racine, chargez la démo, puis consultez les statistiques filtrées :
+Chaque utilisateur a un compte (identifiant et mot de passe) et ne voit que ses propres projets, consommations et statistiques. Le catalogue des fournisseurs, des modèles et des tarifs est commun. L'interface web affiche une page de connexion qui permet aussi de créer un compte. La page Settings affiche le jeton de télémétrie personnel du compte.
+
+La sécurité est volontairement simple : les mots de passe sont comparés tels quels, sans hachage, et les sessions sont gardées en mémoire par le backend, si bien qu'un redémarrage déconnecte tout le monde. Réservez cette application à un usage local ou à un réseau de confiance.
+
+Toutes les routes `/api/v1`, sauf `auth/register` et `auth/login`, exigent le cookie de session `tokenscope_session` (sinon 401). Avec curl, ouvrez une session dans un fichier de cookies, puis passez-le aux requêtes suivantes :
 
 ```bash
-./scripts/seed-demo.sh
-curl -fsS "$BASE_URL/api/v1/stats?source=DEMO"
+COOKIES="$(mktemp)"
+CREDENTIALS='{"username":"moi","password":"mon-mot-de-passe"}'
+curl -fsS -H 'Content-Type: application/json' -d "$CREDENTIALS" "$BASE_URL/api/v1/auth/register"
+curl -fsS -c "$COOKIES" -H 'Content-Type: application/json' -d "$CREDENTIALS" "$BASE_URL/api/v1/auth/login"
+curl -fsS -b "$COOKIES" "$BASE_URL/api/v1/auth/me"
 ```
 
-Le premier chargement sur une base vide ajoute 480 consommations sur 30 jours. Le second en ajoute zéro. Si seul `.env` définit un port différent, passez-le aussi au script (par exemple `BACKEND_PORT=18080 ./scripts/seed-demo.sh`). Pour filtrer l'historique, les statistiques ou l'export, utilisez `source=DEMO`.
+Les exemples suivants réutilisent `$COOKIES`. Les données présentes avant l'ajout des comptes (migration V3) appartiennent au compte interne `system`, qui ne peut pas se connecter : elles ne sont donc plus visibles.
+
+### Données de démonstration
+
+Depuis la racine, chargez la démo dans un compte existant, puis consultez les statistiques filtrées :
+
+```bash
+TOKENSCOPE_USERNAME=moi TOKENSCOPE_PASSWORD=mon-mot-de-passe ./scripts/seed-demo.sh
+curl -fsS -b "$COOKIES" "$BASE_URL/api/v1/stats?source=DEMO"
+```
+
+Le premier chargement dans un compte ajoute 480 consommations sur 30 jours. Le second en ajoute zéro. Si seul `.env` définit un port différent, passez-le aussi au script (par exemple `BACKEND_PORT=18080 ./scripts/seed-demo.sh`). Pour filtrer l'historique, les statistiques ou l'export, utilisez `source=DEMO`.
 
 ### Import des sessions locales
 
 ```bash
-curl -fsS -X POST "$BASE_URL/api/v1/imports/local"
-curl -fsS "$BASE_URL/api/v1/imports/local/status"
+curl -fsS -b "$COOKIES" -X POST "$BASE_URL/api/v1/imports/local"
+curl -fsS -b "$COOKIES" "$BASE_URL/api/v1/imports/local/status"
 ```
 
 Le backend lit les journaux Claude Code sous `~/.claude/projects` et les fichiers `rollout-*.jsonl` de Codex sous `~/.codex/sessions`. Il n'extrait que les métadonnées nécessaires : compteurs, modèle, date et dossier de travail. Les prompts, réponses et fichiers d'authentification ne sont ni extraits ni stockés. Compose monte uniquement les deux sous-dossiers de sessions, en lecture seule. Configurez `HOST_CLAUDE_DIR` et `HOST_CODEX_DIR` pour changer les dossiers hôte, ou `CLAUDE_HOME` et `CODEX_HOME` hors Docker. Un dossier source absent n'empêche pas l'autre import. Un fichier illisible n'interrompt pas l'import : il est relu à l'import suivant.
 
-`IMPORT_INTERVAL` est vide par défaut. Par exemple, `5m` lance un import au démarrage puis toutes les cinq minutes après la fin de la tentative précédente. L'import manuel reste possible hors d'une exécution en cours. Les modèles absents du catalogue sont créés sans tarif ; renseignez leurs prix pour calculer le coût des futures consommations.
+L'import enregistre les sessions dans le compte de l'utilisateur qui le lance. Deux utilisateurs qui importent les mêmes fichiers obtiennent chacun leur copie.
+
+`IMPORT_INTERVAL` est vide par défaut. Par exemple, `5m` lance un import au démarrage puis toutes les cinq minutes après la fin de la tentative précédente. Cet import périodique n'est rattaché à aucun utilisateur : il enregistre dans le compte interne `system`, invisible dans l'interface. Avec les comptes, préférez le bouton **Sync local sessions**. L'import manuel reste possible hors d'une exécution en cours. Les modèles absents du catalogue sont créés sans tarif ; renseignez leurs prix pour calculer le coût des futures consommations.
 
 ### Utiliser l'API
 
@@ -120,22 +140,22 @@ Le backend lit les journaux Claude Code sous `~/.claude/projects` et les fichier
 Exemples de lecture et d'export :
 
 ```bash
-curl -fsS "$BASE_URL/api/v1/providers"
-curl -fsS "$BASE_URL/api/v1/requests?limit=5&sort=occurredAt&order=desc"
-curl -fsS "$BASE_URL/api/v1/stats/top?metric=totalCost&n=3&source=DEMO"
-curl -fsS "$BASE_URL/api/v1/requests/export/csv?source=DEMO" -o consommations.csv
+curl -fsS -b "$COOKIES" "$BASE_URL/api/v1/providers"
+curl -fsS -b "$COOKIES" "$BASE_URL/api/v1/requests?limit=5&sort=occurredAt&order=desc"
+curl -fsS -b "$COOKIES" "$BASE_URL/api/v1/stats/top?metric=totalCost&n=3&source=DEMO"
+curl -fsS -b "$COOKIES" "$BASE_URL/api/v1/requests/export/csv?source=DEMO" -o consommations.csv
 ```
 
 Exemple d'écriture : créez un projet, puis enregistrez une consommation pour un modèle du catalogue. Exécutez ce bloc sur un projet neuf, ou changez le nom si le slug existe déjà.
 
 ```bash
-PROJECT_ID=$(curl -fsS -X POST "$BASE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -fsS -b "$COOKIES" -X POST "$BASE_URL/api/v1/projects" \
   -H 'Content-Type: application/json' \
   -d '{"name":"Essai API"}' | jq -er .id)
 
 jq -n --arg id "$PROJECT_ID" --arg at "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
   '{projectId:$id,provider:"anthropic",model:"claude-opus-5-5",inputTokens:1000,outputTokens:500,status:"SUCCESS",source:"EXTERNAL",occurredAt:$at}' |
-  curl -fsS -X POST "$BASE_URL/api/v1/requests" \
+  curl -fsS -b "$COOKIES" -X POST "$BASE_URL/api/v1/requests" \
     -H 'Content-Type: application/json' --data-binary @-
 ```
 

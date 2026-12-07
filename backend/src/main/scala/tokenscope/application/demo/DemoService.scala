@@ -14,8 +14,9 @@ final case class DemoLoadReport(
     requestsSkipped: Int
 )
 
-/** Loads the demonstration dataset on explicit request only (PRD FR-09), never at startup. Rows,
-  * projects and models use fixed UUIDs, so loading twice inserts nothing the second time.
+/** Loads the demonstration dataset into the authenticated user's account, on explicit request only
+  * (PRD FR-09), never at startup. Rows and projects use fixed UUIDs derived from the user, and
+  * models fixed UUIDs, so loading twice inserts nothing the second time.
   */
 final class DemoService(
     projects: ProjectRepository,
@@ -23,14 +24,16 @@ final class DemoService(
     providers: ProviderRepository,
     requests: AIRequestRepository
 ):
-  def load: IO[AppError, DemoLoadReport] =
+  def load(userId: UserId): IO[AppError, DemoLoadReport] =
     for
       now <- Clock.instant
-      demo = DemoDataset.generate(now)
+      demo = DemoDataset.generate(userId, now)
       projectInsertions <- ZIO.foreach(demo.projects)(projects.insertIfAbsent)
-      persistedProjects <- projects.list.map(
-        _.iterator.map(project => project.slug -> project.id).toMap
-      )
+      persistedProjects <- projects
+        .list(userId)
+        .map(
+          _.iterator.map(project => project.slug -> project.id).toMap
+        )
       projectIds <- ZIO
         .foreach(demo.projects)(project =>
           ZIO

@@ -6,8 +6,8 @@ Orchestre le métier : enchaîne validation, vérifications, calculs du `domain`
 
 | Sous-package | Contenu |
 |---|---|
-| `repository/` | Contrats (`trait`) d'accès aux données : `AIRequestRepository`, `ProjectRepository`, `ModelRepository`, `ProviderRepository`. Ce sont les « ports » : `infrastructure` les implémente |
-| `service/` | Consommations, statistiques, projets, fournisseurs, modèles et coordination de l'import local |
+| `repository/` | Contrats (`trait`) d'accès aux données : `AuthRepository`, `AIRequestRepository`, `ProjectRepository`, `ModelRepository`, `ProviderRepository`. Ce sont les « ports » : `infrastructure` les implémente |
+| `service/` | Comptes et sessions (`AuthService`, `SessionStore`), consommations, statistiques, projets, fournisseurs, modèles et coordination de l'import local |
 | `ingest/` | Contrat de lecture des sessions, insertion des métadonnées par lot et rapport d'import |
 | `catalog/` | Catalogue initial et amorçage idempotent sans écrasement des tarifs |
 | `demo/` | Générateur déterministe et chargement explicite des consommations de source `DEMO` |

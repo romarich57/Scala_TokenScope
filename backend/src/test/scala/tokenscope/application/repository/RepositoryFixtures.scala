@@ -6,11 +6,29 @@ import tokenscope.domain.model.*
 import zio.{IO, ZIO}
 
 object RepositoryFixtures:
-  type Repositories = AIRequestRepository & ProjectRepository & ModelRepository & ProviderRepository
+  type Repositories =
+    AuthRepository & AIRequestRepository & ProjectRepository & ModelRepository & ProviderRepository
 
   val now: Instant = Instant.parse("2026-12-04T10:00:00Z")
+  val testUser: User = User(
+    UserId(DeterministicUuid.from("contract:user")),
+    "contract-user",
+    "secret",
+    "tok_contract_user",
+    now
+  )
+  val userId: UserId = testUser.id
+  val otherUser: User = User(
+    UserId(DeterministicUuid.from("contract:other-user")),
+    "contract-other-user",
+    "secret",
+    "tok_contract_other_user",
+    now
+  )
+
   val project: Project = Project(
     ProjectId(DeterministicUuid.from("contract:project")),
+    userId,
     "Test",
     "contract-project",
     None,
@@ -36,6 +54,7 @@ object RepositoryFixtures:
   def request(key: String): AIRequest =
     AIRequest(
       RequestId(DeterministicUuid.from(s"contract:request:$key")),
+      userId,
       project.id,
       model.id,
       Some(TokenUsage(10, 5, 0, 0)),
@@ -50,8 +69,19 @@ object RepositoryFixtures:
       1
     )
 
+  def ensure(user: User): ZIO[AuthRepository, AppError, User] =
+    ZIO.serviceWithZIO[AuthRepository] { auth =>
+      auth.findById(user.id).flatMap {
+        case Some(existing) => ZIO.succeed(existing)
+        case None           => auth.create(user)
+      }
+    }
+
+  val ensureUser: ZIO[AuthRepository, AppError, User] = ensure(testUser)
+
   val seed: ZIO[Repositories, AppError, AIRequestRepository] =
     for
+      _ <- ensureUser
       providers <- ZIO.service[ProviderRepository]
       models <- ZIO.service[ModelRepository]
       projects <- ZIO.service[ProjectRepository]

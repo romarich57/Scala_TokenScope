@@ -3,6 +3,7 @@ package tokenscope.api
 import java.nio.charset.StandardCharsets.UTF_8
 import tokenscope.api.csv.CsvExporter
 import tokenscope.application.service.StatsService
+import tokenscope.domain.model.UserId
 import zio.ZIO
 import zio.http.*
 import zio.http.codec.Doc
@@ -23,15 +24,17 @@ object CsvEndpoints:
       .outHeader[String](filenameHeader)
       ?? Doc.p("Download all matching consumptions as a UTF-8 CSV file."),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.UnprocessableEntity
   )
 
-  val routes: Routes[StatsService, Nothing] = Routes(exportCsv.implement { raw =>
+  val routes: Routes[StatsService & UserId, Nothing] = Routes(exportCsv.implement { raw =>
     ApiErrors.map {
       for
+        userId <- ZIO.service[UserId]
         filters <- ZIO.fromEither(raw.validated)
         service <- ZIO.service[StatsService]
-        rows <- service.exportRows(filters)
+        rows <- service.exportRows(userId, filters)
         date <- service.exportDate
       yield (CsvExporter.render(rows), s"""attachment; filename="tokenscope-requests-$date.csv"""")
     }

@@ -17,34 +17,35 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
       else insert(store, request).map(next => (request, next))
     }
 
-  def findById(id: RequestId): UIO[Option[AIRequest]] =
-    state.get.map(_.requests.get(id))
+  def findById(userId: UserId, id: RequestId): UIO[Option[AIRequest]] =
+    state.get.map(_.requests.get(id).filter(_.userId == userId))
 
-  def findViewById(id: RequestId): UIO[Option[RequestView]] =
-    state.get.map(store => store.requests.get(id).map(store.view))
+  def findViewById(userId: UserId, id: RequestId): UIO[Option[RequestView]] =
+    state.get.map(store => store.requests.get(id).filter(_.userId == userId).map(store.view))
 
-  def list(filters: RequestFilters, page: PageRequest): UIO[Page[RequestView]] =
+  def list(userId: UserId, filters: RequestFilters, page: PageRequest): UIO[Page[RequestView]] =
     state.get.map { store =>
       // Page and count come from the same immutable snapshot, including during writes.
-      val rows = matching(store, filters).toList
+      val rows = matching(store, userId, filters).toList
       val items =
         if page.offset >= rows.size then Nil
         else Paging.sortViews(rows, page.sort, page.order).drop(page.offset.toInt).take(page.limit)
       Page(items, rows.size.toLong)
     }
 
-  def findViews(filters: RequestFilters, maxRows: Int): UIO[List[RequestView]] =
-    state.get.map(store => matching(store, filters).take(maxRows).toList)
+  def findViews(userId: UserId, filters: RequestFilters, maxRows: Int): UIO[List[RequestView]] =
+    state.get.map(store => matching(store, userId, filters).take(maxRows).toList)
 
   // Optimistic locking: the write succeeds only if the stored version is still `expectedVersion`.
   // Comparing and replacing in the same transition means that among concurrent updates of version
   // N, one produces N + 1 and every other one receives VersionConflict (PRD test D).
-  def update(request: AIRequest, expectedVersion: Long): IO[AppError, AIRequest] =
+  def update(userId: UserId, request: AIRequest, expectedVersion: Long): IO[AppError, AIRequest] =
     StoreWrites.atomic(state) { store =>
       for
-        existing <- matchingVersion(store, request.id, expectedVersion)
         // The repository owns the increment; source and creation date survive replacement.
+        existing <- matchingVersion(store, userId, request.id, expectedVersion)
         updated = request.copy(
+          userId = userId,
           version = existing.version + 1,
           source = existing.source,
           createdAt = existing.createdAt
@@ -54,9 +55,9 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
     }
 
   // Same rule as `update`: a deletion and an update of the same version cannot both win (test F).
-  def delete(id: RequestId, expectedVersion: Long): IO[AppError, Unit] =
+  def delete(userId: UserId, id: RequestId, expectedVersion: Long): IO[AppError, Unit] =
     StoreWrites.atomic(state) { store =>
-      matchingVersion(store, id, expectedVersion).map(_ =>
+      matchingVersion(store, userId, id, expectedVersion).map(_ =>
         ((), store.copy(requests = store.requests - id))
       )
     }
@@ -74,15 +75,23 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
       }
     }
 
-  private def matching(store: Store, filters: RequestFilters): Iterator[RequestView] =
-    store.requests.valuesIterator.map(store.view).filter(filters.matches)
+  private def matching(
+      store: Store,
+      userId: UserId,
+      filters: RequestFilters
+  ): Iterator[RequestView] =
+    store.requests.valuesIterator
+      .filter(_.userId == userId)
+      .map(store.view)
+      .filter(filters.matches)
 
   private def matchingVersion(
       store: Store,
+      userId: UserId,
       id: RequestId,
       expected: Long
   ): Either[AppError, AIRequest] =
-    store.requests.get(id) match
+    store.requests.get(id).filter(_.userId == userId) match
       case None                                           => Left(AppError.RequestNotFound(id))
       case Some(existing) if existing.version != expected =>
         Left(AppError.VersionConflict(id, expected, existing.version))
@@ -90,12 +99,15 @@ final class InMemoryAIRequestRepository(state: Ref[Store]) extends AIRequestRepo
 
   // In-memory equivalent of the PostgreSQL foreign keys.
   private def insert(store: Store, request: AIRequest): Either[AppError, Store] =
-    if !store.projects.contains(request.projectId) then
-      Left(AppError.ProjectNotFound(request.projectId))
-    else if !store.models.contains(request.modelId) then
-      Left(AppError.ModelNotFound(request.modelId.value.toString))
-    else Right(store.copy(requests = store.requests.updated(request.id, request)))
+    store.projects.get(request.projectId) match
+      case None => Left(AppError.ProjectNotFound(request.projectId))
+      case Some(project) if project.userId != request.userId =>
+        Left(AppError.ProjectNotFound(request.projectId))
+      case Some(_) if !store.models.contains(request.modelId) =>
+        Left(AppError.ModelNotFound(request.modelId.value.toString))
+      case Some(_) =>
+        Right(store.copy(requests = store.requests.updated(request.id, request)))
 
 object InMemoryAIRequestRepository:
   val layer: URLayer[Ref[Store], AIRequestRepository] =
-    ZLayer.fromFunction((state: Ref[Store]) => new InMemoryAIRequestRepository(state))
+    ZLayer.fromFunction(new InMemoryAIRequestRepository(_))
