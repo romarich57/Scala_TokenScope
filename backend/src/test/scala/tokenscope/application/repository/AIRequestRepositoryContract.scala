@@ -80,6 +80,39 @@ object AIRequestRepositoryContract:
           all.map(_.request) == List(row)
         )
       },
+      test("keeps each user's requests private and rejects another user's project") {
+        val row = request("private")
+        val intruder = otherUser.id
+        val foreign = request("foreign-project").copy(userId = intruder)
+        for
+          repo <- seed
+          _ <- ensure(otherUser)
+          _ <- repo.create(row)
+          foreignProject <- repo.create(foreign).either
+          foreignBatch <- repo.insertAllIgnoringDuplicates(Chunk(foreign)).either
+          read <- repo.findById(intruder, row.id)
+          view <- repo.findViewById(intruder, row.id)
+          listed <- repo.list(
+            intruder,
+            RequestFilters(),
+            PageRequest(1, 20, SortField.OccurredAt, SortOrder.Desc)
+          )
+          viewed <- repo.findViews(intruder, RequestFilters(), 10)
+          updated <- repo.update(intruder, row.copy(latencyMs = Some(1L)), 1).either
+          deleted <- repo.delete(intruder, row.id, 1).either
+          kept <- repo.findById(userId, row.id)
+        yield assertTrue(
+          foreignProject == Left(AppError.ProjectNotFound(project.id)),
+          foreignBatch == Left(AppError.ProjectNotFound(project.id)),
+          read.isEmpty,
+          view.isEmpty,
+          listed.items.isEmpty && listed.total == 0,
+          viewed.isEmpty,
+          updated == Left(AppError.RequestNotFound(row.id)),
+          deleted == Left(AppError.RequestNotFound(row.id)),
+          kept.contains(row)
+        )
+      },
       test("increments the version on update and rejects stale updates and deletions") {
         val row = request("version")
         val changed = row.copy(latencyMs = Some(40), updatedAt = now.plusSeconds(1))

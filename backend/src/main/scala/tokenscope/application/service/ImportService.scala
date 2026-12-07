@@ -17,14 +17,18 @@ import zio.*
   *   - inside an import, up to four files are read in parallel;
   *   - `fingerprints` and `lastReport` are `Ref`s, so the status endpoint can read them while an
   *     import runs.
+  *
+  * The import reads the session files of the machine running the backend and stores them in the
+  * account of the user who starts it. Fingerprints and reports are kept per user, so a file already
+  * imported by one user is still imported for another.
   */
 final class ImportService private (
     scanner: SessionScanner,
     providers: ProviderRepository,
     batch: ImportBatch,
     gate: Semaphore,
-    fingerprints: Ref[Map[Path, FileFingerprint]],
-    lastReport: Ref[Option[ImportReport]]
+    fingerprints: Ref[Map[(UserId, Path), FileFingerprint]],
+    lastReport: Ref[Map[UserId, ImportReport]]
 ):
   private val fileParallelism = 4
   private val batchSize = 500
@@ -34,11 +38,11 @@ final class ImportService private (
   def runOnce(userId: UserId): IO[AppError, ImportReport] =
     gate.tryWithPermit(run(userId)).someOrFail(AppError.ImportAlreadyRunning)
 
-  def status: IO[AppError, ImportStatus] =
+  def status(userId: UserId): IO[AppError, ImportStatus] =
     for
-      sources   <- ZIO.foreach(tools)(tool => scanner.available(tool).map(DetectedSource(tool, _)))
+      sources <- ZIO.foreach(tools)(tool => scanner.available(tool).map(DetectedSource(tool, _)))
       available <- gate.available
-      report    <- lastReport.get
+      report <- lastReport.get.map(_.get(userId))
     yield ImportStatus(available == 0, report, sources)
 
   /** Runs an import now, then `interval` after the end of each attempt. The fiber belongs to the
@@ -61,7 +65,7 @@ final class ImportService private (
       work = sources.flatMap((tool, source) => source.files.map(tool -> _))
       outcomes <- ZIO
         .foreachPar(work) { (tool, file) =>
-          if previous.get(file.path).contains(file.fingerprint) then
+          if previous.get((userId, file.path)).contains(file.fingerprint) then
             ZIO.succeed((tool, true, ImportCounts()))
           else importFile(userId, tool, file, started).map(counts => (tool, false, counts))
         }
@@ -84,7 +88,7 @@ final class ImportService private (
       total = outcomes.iterator.map(_._3).foldLeft(ImportCounts())(_ + _)
       finished <- Clock.instant
       report = ImportReport(started, finished, reports, total.projectsCreated, total.modelsCreated)
-      _ <- lastReport.set(Some(report))
+      _ <- lastReport.update(_.updated(userId, report))
     yield report
 
   private def importFile(
@@ -123,7 +127,8 @@ final class ImportService private (
       // The fingerprint is recorded only after every batch of a fully read file is committed. A
       // failed, unreadable or interrupted file is read again next time; its committed rows are then
       // counted as duplicates thanks to their deterministic IDs.
-      if readable then fingerprints.update(_.updated(file.path, file.fingerprint)).as(counts)
+      if readable then
+        fingerprints.update(_.updated((userId, file.path), file.fingerprint)).as(counts)
       else
         // No path in the log: it would reveal the user's directory names.
         ZIO
@@ -157,8 +162,8 @@ object ImportService:
         models <- ZIO.service[ModelRepository]
         requests <- ZIO.service[AIRequestRepository]
         gate <- Semaphore.make(1)
-        fingerprints <- Ref.make(Map.empty[Path, FileFingerprint])
-        last <- Ref.make(Option.empty[ImportReport])
+        fingerprints <- Ref.make(Map.empty[(UserId, Path), FileFingerprint])
+        last <- Ref.make(Map.empty[UserId, ImportReport])
       yield new ImportService(
         scanner,
         providers,

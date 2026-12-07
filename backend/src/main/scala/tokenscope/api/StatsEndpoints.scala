@@ -48,30 +48,30 @@ object StatsEndpoints:
     report.implement(raw =>
       ApiErrors.map {
         for
-          userId  <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           filters <- ZIO.fromEither(raw.validated)
-          stats   <- ZIO.serviceWithZIO[StatsService](_.report(userId, filters))
+          stats <- ZIO.serviceWithZIO[StatsService](_.report(userId, filters))
         yield StatsResponse.from(stats)
       }
     ),
     top.implement { (raw, query) =>
       ApiErrors.map {
         for
-          userId  <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           filters <- ZIO.fromEither(raw.validated)
           ranking <- ZIO.fromEither(query.validated)
           entries <- ZIO.serviceWithZIO[StatsService](
-                       _.top(userId, filters, ranking.metric, ranking.n)
-                     )
+            _.top(userId, filters, ranking.metric, ranking.n)
+          )
         yield TopResponse.from(ranking.metric, ranking.n, entries)
       }
     },
     projects.implement(raw =>
       ApiErrors.map {
         for
-          userId  <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           filters <- ZIO.fromEither(raw.validated)
-          rows    <- ZIO.serviceWithZIO[StatsService](_.projects(userId, filters))
+          rows <- ZIO.serviceWithZIO[StatsService](_.projects(userId, filters))
         yield rows.map(ProjectStatsResponse.from)
       }
     )

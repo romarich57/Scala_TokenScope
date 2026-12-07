@@ -7,9 +7,15 @@ import tokenscope.domain.error.AppError
 import tokenscope.domain.model.*
 import zio.{Chunk, IO, URLayer, ZIO, ZLayer}
 
+/** Consumptions in PostgreSQL. It honours the same contract as the memory repository, checked by
+  * the shared `AIRequestRepositoryContract`. Concurrency relies on the primary key and foreign keys
+  * of `ai_requests` and on conditional writes, never on a read followed by a write.
+  */
 final class PostgresAIRequestRepository(database: Database) extends AIRequestRepository:
   private val joinedSelect = s"SELECT ${RequestSql.columns}${RequestSql.joins}"
 
+  // Two concurrent inserts of the same UUID: the primary key lets one commit and the other fails
+  // with 23505, translated into DuplicateRequest (PRD test C).
   def create(request: AIRequest): IO[AppError, AIRequest] =
     database.transaction { connection =>
       SqlErrors.onWrite(SqlErrors.request(request)) {
@@ -36,6 +42,8 @@ final class PostgresAIRequestRepository(database: Database) extends AIRequestRep
       }(Jdbc.first(_)(RowMappers.requestView))
     )
 
+  // `count(*) OVER ()` returns the total with the page rows, in the same query: a separate COUNT
+  // could see rows inserted in between and disagree with the page.
   def list(
       userId: UserId,
       filters: RequestFilters,
@@ -46,6 +54,8 @@ final class PostgresAIRequestRepository(database: Database) extends AIRequestRep
     val sql =
       s"SELECT ${RequestSql.columns}, count(*) OVER () AS total${RequestSql.joins}${where.sql}$order LIMIT ? OFFSET ?"
     database.transaction { connection =>
+      // A page past the end has no row, hence no window count, and needs a second query. REPEATABLE
+      // READ makes both queries read the same snapshot, so the total cannot change in between.
       connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ)
       val found = Jdbc.query(connection, sql) { statement =>
         val next = where.bind(statement)
@@ -63,6 +73,7 @@ final class PostgresAIRequestRepository(database: Database) extends AIRequestRep
         case Nil => Page(Nil, 0)
     }
 
+  // No ORDER BY: callers aggregate the rows or sort them. The limit bounds the memory used.
   def findViews(
       userId: UserId,
       filters: RequestFilters,
@@ -79,6 +90,10 @@ final class PostgresAIRequestRepository(database: Database) extends AIRequestRep
     database
       .transaction { connection =>
         SqlErrors.onWrite(SqlErrors.request(request)) {
+          // Version comparison, increment and replacement happen in one conditional SQL statement.
+          // A concurrent UPDATE of the same row waits for this row lock; at READ COMMITTED,
+          // PostgreSQL then re-evaluates `version = ?` on the committed row, finds the new version
+          // and updates nothing. Exactly one writer of version N succeeds (PRD test D).
           Jdbc
             .query(connection, RequestWrites.updateSql)(
               RequestWrites.update(_, userId, request, expectedVersion)
@@ -88,6 +103,8 @@ final class PostgresAIRequestRepository(database: Database) extends AIRequestRep
       }
       .flatMap(ZIO.fromEither(_))
 
+  // Same conditional rule as `update`, so a deletion and an update of one version cannot both
+  // succeed (PRD test F).
   def delete(userId: UserId, id: RequestId, expectedVersion: Long): IO[AppError, Unit] =
     database
       .transaction { connection =>
@@ -107,6 +124,9 @@ final class PostgresAIRequestRepository(database: Database) extends AIRequestRep
     if requests.isEmpty then ZIO.succeed(0)
     else
       database.transaction { connection =>
+        // One transaction and prepared statement per chunk. Keep each row's context for FK errors.
+        // `ON CONFLICT (id) DO NOTHING` skips existing UUIDs even when a concurrent import inserts
+        // them at the same moment. A missing reference aborts and rolls back the whole chunk.
         Using.resource(
           connection.prepareStatement(RequestWrites.insertSql + " ON CONFLICT (id) DO NOTHING")
         ) { statement =>
@@ -117,6 +137,8 @@ final class PostgresAIRequestRepository(database: Database) extends AIRequestRep
         }
       }
 
+  // Called after a conditional write changed no row, in the same transaction: distinguishes a
+  // deleted row (404) from a newer version (409) and reports the current version.
   private def versionFailure(
       connection: Connection,
       userId: UserId,

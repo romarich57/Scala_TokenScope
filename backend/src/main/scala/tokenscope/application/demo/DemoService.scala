@@ -14,7 +14,10 @@ final case class DemoLoadReport(
     requestsSkipped: Int
 )
 
-/** Loads the demonstration dataset for the authenticated user on explicit request only. */
+/** Loads the demonstration dataset into the authenticated user's account, on explicit request only
+  * (PRD FR-09), never at startup. Rows and projects use fixed UUIDs derived from the user, and
+  * models fixed UUIDs, so loading twice inserts nothing the second time.
+  */
 final class DemoService(
     projects: ProjectRepository,
     models: ModelRepository,
@@ -25,13 +28,14 @@ final class DemoService(
     for
       now <- Clock.instant
       demo = DemoDataset.generate(userId, now)
-      userProjects = demo.projects.map(_.copy(userId = userId))
-      projectInsertions <- ZIO.foreach(userProjects)(projects.insertIfAbsent)
-      persistedProjects <- projects.list(userId).map(
-        _.iterator.map(project => project.slug -> project.id).toMap
-      )
+      projectInsertions <- ZIO.foreach(demo.projects)(projects.insertIfAbsent)
+      persistedProjects <- projects
+        .list(userId)
+        .map(
+          _.iterator.map(project => project.slug -> project.id).toMap
+        )
       projectIds <- ZIO
-        .foreach(userProjects)(project =>
+        .foreach(demo.projects)(project =>
           ZIO
             .fromOption(persistedProjects.get(project.slug))
             .orElseFail(AppError.ProjectNotFound(project.id))
@@ -57,10 +61,10 @@ final class DemoService(
             .map(model.id -> _)
         }
         .map(_.toMap)
+      // Use the canonical rows returned by storage and respect any edited catalogue pricing.
       rows = demo.requests.map { row =>
         val model = savedModels(row.modelId)
         row.copy(
-          userId = userId,
           projectId = projectIds(row.projectId),
           modelId = model.id,
           pricing = model.pricing,

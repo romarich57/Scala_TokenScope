@@ -46,6 +46,27 @@ object ImportRepositoryContract:
           results.map(_.value.slug).toSet == Set("same", "same-2", "same-3")
         )
       },
+      test("gives each user their own project for the same working directory") {
+        val path = "/work/shared-by-two-users"
+        for
+          _ <- ensureUser
+          _ <- ensure(otherUser)
+          projects <- ZIO.service[ProjectRepository]
+          mine <- projects.findOrCreateByPath(userId, path, "Two users", now)
+          theirs <- projects.findOrCreateByPath(otherUser.id, path, "Two users", now)
+          mineAgain <- projects.findOrCreateByPath(userId, path, "Two users", now)
+          myList <- projects.list(userId)
+          theirList <- projects.list(otherUser.id)
+        yield assertTrue(
+          mine.created,
+          theirs.created,
+          mine.value.id != theirs.value.id,
+          mine.value.slug == theirs.value.slug,
+          mineAgain.value == mine.value,
+          myList.contains(mine.value) && !myList.contains(theirs.value),
+          theirList.contains(theirs.value) && !theirList.contains(mine.value)
+        )
+      },
       test("finds concurrently discovered models and preserves already configured prices") {
         val identifier = "test-import-model"
         val pricing = Some(ModelPricing(BigDecimal("1"), BigDecimal("2"), None, None))

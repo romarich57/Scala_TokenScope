@@ -4,6 +4,9 @@ import java.sql.ResultSet
 import tokenscope.domain.model.*
 import Jdbc.{decimal, instant, optionalLong, uuid}
 
+/** Rebuild domain values from rows. The database constraints already guarantee the invariants
+  * (counters all present or all absent, base prices together), so an impossible value is a defect.
+  */
 private[postgres] object RowMappers:
   def user(row: ResultSet): User =
     User(

@@ -18,6 +18,13 @@ object RepositoryFixtures:
     now
   )
   val userId: UserId = testUser.id
+  val otherUser: User = User(
+    UserId(DeterministicUuid.from("contract:other-user")),
+    "contract-other-user",
+    "secret",
+    "tok_contract_other_user",
+    now
+  )
 
   val project: Project = Project(
     ProjectId(DeterministicUuid.from("contract:project")),
@@ -62,13 +69,15 @@ object RepositoryFixtures:
       1
     )
 
-  val ensureUser: ZIO[AuthRepository, AppError, User] =
+  def ensure(user: User): ZIO[AuthRepository, AppError, User] =
     ZIO.serviceWithZIO[AuthRepository] { auth =>
-      auth.findById(userId).flatMap {
+      auth.findById(user.id).flatMap {
         case Some(existing) => ZIO.succeed(existing)
-        case None           => auth.create(testUser)
+        case None           => auth.create(user)
       }
     }
+
+  val ensureUser: ZIO[AuthRepository, AppError, User] = ensure(testUser)
 
   val seed: ZIO[Repositories, AppError, AIRequestRepository] =
     for

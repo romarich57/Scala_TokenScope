@@ -3,6 +3,7 @@ package tokenscope.infrastructure.persistence.postgres
 import java.sql.PreparedStatement
 import tokenscope.domain.model.{AIRequest, UserId}
 
+/** Statements that write a consumption. Insert and update share the first 15 parameters. */
 private[postgres] object RequestWrites:
   val insertSql: String =
     """INSERT INTO ai_requests (project_id, model_id, input_tokens, output_tokens, cache_read_tokens,
@@ -11,6 +12,8 @@ private[postgres] object RequestWrites:
       |  id, user_id, source, created_at, version)
       |VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""".stripMargin
 
+  // Optimistic locking in one statement: the row changes only if its version is still the expected
+  // one, and `version + 1` is computed by PostgreSQL. `source`, `created_at` and `id` never change.
   val updateSql: String =
     """UPDATE ai_requests SET project_id = ?, model_id = ?, input_tokens = ?, output_tokens = ?,
       |  cache_read_tokens = ?, cache_write_tokens = ?, input_price_snapshot = ?, output_price_snapshot = ?,

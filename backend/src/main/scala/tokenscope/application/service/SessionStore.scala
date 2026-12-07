@@ -1,13 +1,17 @@
 package tokenscope.application.service
 
 import tokenscope.domain.model.UserId
-import zio.{Random, Ref, UIO, ULayer, ZLayer}
+import zio.{Ref, UIO, ULayer, ZLayer}
 
+/** Open sessions, kept in memory only: a restart logs every user out, which is acceptable for this
+  * simple authentication. Each change is a single atomic `Ref` update, so concurrent logins and
+  * logouts never lose a session.
+  */
 final class SessionStore(sessions: Ref[Map[String, UserId]]):
   def create(userId: UserId): UIO[String] =
     for
-      sessionId <- Random.nextUUID.map(_.toString)
-      _         <- sessions.update(_ + (sessionId -> userId))
+      sessionId <- AuthService.secureUuid.map(_.toString)
+      _ <- sessions.update(_ + (sessionId -> userId))
     yield sessionId
 
   def get(sessionId: String): UIO[Option[UserId]] =

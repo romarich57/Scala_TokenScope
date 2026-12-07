@@ -15,15 +15,17 @@ object ImportedProject:
     else name.substring(0, name.offsetByCodePoints(0, maxNameLength))
 
   /** The project to insert at the given attempt: attempt 1 uses the plain slug, attempt n adds
-    * `-n`. The ID derives from the user and path, so every attempt and every import target the
-    * same project.
+    * `-n`. The ID derives from the user and the path, so every attempt and every import by that
+    * user target the same project, while two users importing the same directory get distinct
+    * projects.
     */
   def candidate(userId: UserId, path: String, name: String, now: Instant, attempt: Int): Project =
-    val derived = ProjectValidation.deriveSlug(name)
-    val base = if derived.isEmpty then "project" else derived
-    val slug = if attempt == 1 then base else s"$base-$attempt"
+    val base =
+      Option(ProjectValidation.deriveSlug(name)).filter(_.nonEmpty).getOrElse("local-project")
+    val suffix = if attempt == 1 then "" else s"-$attempt"
+    val slug = base.take(maxNameLength - suffix.length).stripSuffix("-") + suffix
     Project(
-      ProjectId(DeterministicUuid.from(s"project:${userId.value}:$path")),
+      ProjectId(DeterministicUuid.from(s"local-project:${userId.value}:$path")),
       userId,
       name,
       slug,

@@ -94,7 +94,7 @@ object AuthEndpoints:
     me.implement(_ =>
       ApiErrors.map(
         for
-          userId  <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           profile <- ZIO.serviceWithZIO[AuthService](_.getProfile(userId))
         yield UserResponse.from(profile)
       )

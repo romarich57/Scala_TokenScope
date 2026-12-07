@@ -6,7 +6,7 @@ import tokenscope.application.repository.{
   ImportRepositoryContract,
   RepositoryFixtures
 }
-import tokenscope.application.repository.RepositoryFixtures.Repositories
+
 import zio.{ULayer, ZLayer}
 import zio.test.*
 

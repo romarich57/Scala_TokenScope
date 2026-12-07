@@ -31,11 +31,11 @@ object CsvEndpoints:
   val routes: Routes[StatsService & UserId, Nothing] = Routes(exportCsv.implement { raw =>
     ApiErrors.map {
       for
-        userId  <- ZIO.service[UserId]
+        userId <- ZIO.service[UserId]
         filters <- ZIO.fromEither(raw.validated)
         service <- ZIO.service[StatsService]
-        rows    <- service.exportRows(userId, filters)
-        date    <- service.exportDate
+        rows <- service.exportRows(userId, filters)
+        date <- service.exportDate
       yield (CsvExporter.render(rows), s"""attachment; filename="tokenscope-requests-$date.csv"""")
     }
     // Declare UTF-8 explicitly so spreadsheets read accented names correctly.

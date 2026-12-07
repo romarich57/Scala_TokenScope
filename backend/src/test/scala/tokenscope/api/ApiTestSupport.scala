@@ -84,7 +84,10 @@ private[api] object ApiTestSupport:
       body =
         if json.isEmpty then Body.empty
         else Body.fromString(json).contentType(MediaType.application.json)
-      reply <- run(Request(method = method, url = url, headers = effectiveHeaders, body = body), routes)
+      reply <- run(
+        Request(method = method, url = url, headers = effectiveHeaders, body = body),
+        routes
+      )
     yield reply
 
   def toUrl(path: String): Task[URL] =
@@ -101,9 +104,13 @@ private[api] object ApiTestSupport:
   def seed[R, E, A](effect: ZIO[AppLayers.Live & R, E, A]): ZIO[R & Scope, E | AppError, A] =
     (CatalogSeeder.seed *> effect).provideSomeLayer[R & Scope](memory)
 
-  def project(name: String, headers: Headers = Headers.empty): ZIO[ApiRoutes.Services & Scope, Throwable, String] =
-    call(s"$prefix/projects", Method.POST, s"""{"name":"$name"}""", headers = headers).flatMap(reply =>
-      ZIO
-        .fromOption(reply.text("id"))
-        .orElseFail(IllegalStateException(s"Project creation failed: ${reply.body}"))
+  def project(
+      name: String,
+      headers: Headers = Headers.empty
+  ): ZIO[ApiRoutes.Services & Scope, Throwable, String] =
+    call(s"$prefix/projects", Method.POST, s"""{"name":"$name"}""", headers = headers).flatMap(
+      reply =>
+        ZIO
+          .fromOption(reply.text("id"))
+          .orElseFail(IllegalStateException(s"Project creation failed: ${reply.body}"))
     )

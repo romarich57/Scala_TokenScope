@@ -31,7 +31,7 @@ object ProjectEndpoints:
     list.implement(_ =>
       ApiErrors.map(
         for
-          userId   <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           projects <- ZIO.serviceWithZIO[ProjectService](_.list(userId))
         yield projects.map(ProjectResponse.from)
       )
@@ -39,10 +39,10 @@ object ProjectEndpoints:
     create.implement(body =>
       ApiErrors.map(
         for
-          userId  <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           created <- ZIO.serviceWithZIO[ProjectService](
-                       _.create(userId, body.name, body.slug, body.description)
-                     )
+            _.create(userId, body.name, body.slug, body.description)
+          )
         yield ProjectResponse.from(created)
       )
     )

@@ -66,7 +66,7 @@ object RequestEndpoints:
     create.implement(body =>
       ApiErrors.map(
         for
-          userId  <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           created <- ZIO.serviceWithZIO[RequestService](_.create(userId, body.toInput))
         yield RequestResponse.from(created)
       )
@@ -74,10 +74,10 @@ object RequestEndpoints:
     list.implement { (filter, paging) =>
       ApiErrors.map {
         for
-          userId  <- ZIO.service[UserId]
+          userId <- ZIO.service[UserId]
           filters <- ZIO.fromEither(filter.validated)
-          page    <- ZIO.fromEither(paging.validated)
-          rows    <- ZIO.serviceWithZIO[RequestService](_.list(userId, filters, page))
+          page <- ZIO.fromEither(paging.validated)
+          rows <- ZIO.serviceWithZIO[RequestService](_.list(userId, filters, page))
         yield RequestsResponse.from(rows, page)
       }
     },
@@ -85,16 +85,16 @@ object RequestEndpoints:
       ApiErrors.map {
         for
           userId <- ZIO.service[UserId]
-          id     <- ZIO.fromEither(QueryParams.requestId(raw))
-          req    <- ZIO.serviceWithZIO[RequestService](_.get(userId, id))
+          id <- ZIO.fromEither(QueryParams.requestId(raw))
+          req <- ZIO.serviceWithZIO[RequestService](_.get(userId, id))
         yield RequestResponse.from(req)
       }
     ),
     update.implement { (raw, body) =>
       ApiErrors.map {
         for
-          userId  <- ZIO.service[UserId]
-          id      <- ZIO.fromEither(QueryParams.requestId(raw))
+          userId <- ZIO.service[UserId]
+          id <- ZIO.fromEither(QueryParams.requestId(raw))
           updated <- ZIO.serviceWithZIO[RequestService](_.update(userId, id, body.toInput))
         yield RequestResponse.from(updated)
       }
@@ -102,10 +102,10 @@ object RequestEndpoints:
     delete.implement { (raw, version) =>
       ApiErrors.map {
         for
-          userId   <- ZIO.service[UserId]
-          id       <- ZIO.fromEither(QueryParams.requestId(raw))
+          userId <- ZIO.service[UserId]
+          id <- ZIO.fromEither(QueryParams.requestId(raw))
           expected <- ZIO.fromEither(QueryParams.expectedVersion(version))
-          _        <- ZIO.serviceWithZIO[RequestService](_.delete(userId, id, expected))
+          _ <- ZIO.serviceWithZIO[RequestService](_.delete(userId, id, expected))
         yield ()
       }
     }
