@@ -48,4 +48,4 @@ frontend/src/
 
 ## Télémétrie
 
-Settings permet d'activer la télémétrie du compte et affiche les réglages Claude Code et Codex à copier, avec le jeton personnel et un projet au choix. Le Dashboard s'abonne aux notifications SSE de l'utilisateur et recharge ses données à chaque nouvelle consommation, ou toutes les 30 s si le flux est indisponible. `npm test` exécute les tests `node:test` du panneau et du flux. Détails : [docs/telemetry.md](../docs/telemetry.md).
+Settings permet d'activer la télémétrie du compte et affiche les réglages Claude Code et Codex à copier, avec le jeton personnel et un projet au choix. Le Dashboard s'abonne aux notifications SSE de l'utilisateur et recharge ses données à chaque nouvelle consommation, ou toutes les 30 s si le flux est indisponible. L'adresse du Collector affichée vient de `VITE_OTLP_ENDPOINT`, fixée au build (argument Docker, alimenté par `OTLP_PUBLIC_ENDPOINT` dans Compose) ; sans elle, `http://127.0.0.1:4318`. `npm test` exécute les tests `node:test` du panneau et du flux. Détails : [docs/telemetry.md](../docs/telemetry.md).

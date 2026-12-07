@@ -14,6 +14,7 @@ Documents de référence :
 |---|---|
 | `docs/PRD.md` | Spécification fonctionnelle et technique (version 1.1.0) |
 | `docs/architecture.md` | Organisation du code et règles de dépendances |
+| `docs/telemetry.md`, `docs/deployment.md` | Télémétrie OTLP ; déploiement sur un serveur |
 | `AGENTS.md` (ce document) | Règles générales de développement |
 | `Scala.md` | Conventions Scala et programmation fonctionnelle (§7), à lire avant toute modification du backend |
 | `CLAUDE.md` | Point d'entrée Claude Code, qui importe `AGENTS.md` |
@@ -26,6 +27,7 @@ Documents de référence :
 - **Frontend :** React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, React Router et TanStack Query, versions fixées dans `frontend/package.json`. Page de connexion, écrans Dashboard, Requests, Projects et Settings ; le Playground n'est pas réalisé. Organisation dans `frontend/README.md` et `docs/architecture.md` §4.
 - **Télémétrie :** réception OTLP de Claude Code et Codex par un Collector facultatif (profil Compose `telemetry`), authentifiée par le jeton personnel, activée par utilisateur, avec notifications SSE ; voir `docs/telemetry.md`.
 - **Docker :** `docker-compose.yml` lance PostgreSQL, le backend issu de `backend/Dockerfile` et l'interface issue de `frontend/Dockerfile` (nginx, port 3000). La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande dans un compte existant (`TOKENSCOPE_USERNAME`, `TOKENSCOPE_PASSWORD`).
+- **Déploiement :** instance publique <https://tokenscope.romdev.cloud> sur un VPS, derrière le nginx de l'hôte, avec `docker-compose.prod.yml` (redémarrages, import local désactivé) ; procédure dans `docs/deployment.md`.
 - **Documentation backend :** le README racine contient le démarrage, les exemples d'API et les explications sur les fonctions pures et la concurrence. La configuration détaillée est dans `backend/README.md`.
 - **Branches :** `main` et `dev` ; le backend, le frontend, l'authentification et la télémétrie ont été intégrés depuis `feature/backend`, `feature/frontend`, `feature/auth` et `feature/telemetry` (adaptée sur `feature/telemetry-auth`) (voir §8.1).
 
@@ -64,6 +66,7 @@ Les commandes backend marquées ✅ ont été exécutées avec succès le 4 déc
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |
 | Vérification frontend ✅ (7 décembre) | `cd frontend && npm run lint && npx tsc -b && npm run build && npm test` |
 | Stack avec le Collector de télémétrie ✅ | `docker compose --profile telemetry up --build -d --wait` |
+| Déploiement serveur ✅ (7 décembre) | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile telemetry up -d --wait` (voir `docs/deployment.md`) |
 | Backend et PostgreSQL dans Docker ✅ | `docker compose up --build -d --wait` (lance aussi le frontend sur le port 3000) |
 
 Avant de modifier le code, inspecter l'arborescence, les fichiers de configuration, les dépendances, les tests et les conventions déjà présents. Respecter les décisions documentées. Mettre à jour cette section dès que la structure réelle diverge de la cible ou évolue.

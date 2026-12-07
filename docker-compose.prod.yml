@@ -1,0 +1,17 @@
+# Server overrides, behind a TLS reverse proxy (see docs/deployment.md):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile telemetry up -d --wait
+services:
+  database:
+    restart: unless-stopped
+  backend:
+    restart: unless-stopped
+    # Every account could import the server's own Claude Code and Codex logs: the import folders
+    # are replaced (same container paths) by empty in-memory folders, so a shared server never
+    # exposes its logs. Accounts receive their usage through telemetry instead.
+    volumes:
+      - type: tmpfs
+        target: /data/claude/projects
+      - type: tmpfs
+        target: /data/codex/sessions
+  frontend:
+    restart: unless-stopped
