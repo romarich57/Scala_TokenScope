@@ -532,6 +532,8 @@ Cette conversion est réalisée par des fonctions pures dédiées, testées unit
 - `PLAYGROUND` : donnée issue du Playground, si celui-ci est implémenté.
 - `CLAUDE_CODE` : donnée importée depuis les journaux locaux de Claude Code.
 - `CODEX` : donnée importée depuis les journaux locaux de Codex.
+- `CLAUDE_TELEMETRY` : donnée reçue par la télémétrie OTLP de Claude Code (voir `docs/telemetry.md`).
+- `CODEX_TELEMETRY` : donnée reçue par la télémétrie OTLP de Codex.
 
 ### Statuts
 
@@ -560,7 +562,7 @@ Cette conversion est réalisée par des fonctions pures dédiées, testées unit
 - Les tokens d'entrée et de sortie doivent être renseignés ensemble ou être tous les deux inconnus.
 - Les tokens de cache sont facultatifs et valent zéro lorsqu'ils ne sont pas fournis, à condition que l'usage soit connu. Si l'usage est inconnu, ils ne peuvent pas être renseignés.
 - Le coût est calculé par le backend et ne doit pas être accepté directement depuis le client.
-- Les sources `CLAUDE_CODE` et `CODEX` sont réservées à l'import des sessions locales et refusées sur l'API publique.
+- Les sources `CLAUDE_CODE` et `CODEX` sont réservées à l'import des sessions locales, `CLAUDE_TELEMETRY` et `CODEX_TELEMETRY` à la télémétrie : l'API publique les refuse.
 
 Une requête en erreur peut avoir consommé des tokens. TokenScope ne doit donc pas supposer que toutes les requêtes en erreur sont gratuites.
 
@@ -2450,7 +2452,7 @@ Les tests unitaires doivent porter en priorité sur la logique Scala.
 - Tokens partiellement renseignés.
 - Tokens de cache sans usage de base.
 - `modelId` et (`provider`, `model`) fournis simultanément, ou aucun des deux.
-- Source `CLAUDE_CODE` ou `CODEX` refusée sur l'API publique.
+- Source `CLAUDE_CODE`, `CODEX`, `CLAUDE_TELEMETRY` ou `CODEX_TELEMETRY` refusée sur l'API publique.
 - Date invalide.
 - Projet inexistant.
 - Modèle inexistant.

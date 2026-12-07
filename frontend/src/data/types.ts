@@ -8,7 +8,15 @@
 export type RequestStatus = 'SUCCESS' | 'ERROR'
 export const REQUEST_STATUSES: readonly RequestStatus[] = ['SUCCESS', 'ERROR']
 
-export type RequestSource = 'MANUAL' | 'EXTERNAL' | 'DEMO' | 'PLAYGROUND' | 'CLAUDE_CODE' | 'CODEX'
+export type RequestSource =
+  | 'MANUAL'
+  | 'EXTERNAL'
+  | 'DEMO'
+  | 'PLAYGROUND'
+  | 'CLAUDE_CODE'
+  | 'CODEX'
+  | 'CLAUDE_TELEMETRY'
+  | 'CODEX_TELEMETRY'
 export const REQUEST_SOURCES: readonly RequestSource[] = [
   'MANUAL',
   'EXTERNAL',
@@ -16,8 +24,10 @@ export const REQUEST_SOURCES: readonly RequestSource[] = [
   'PLAYGROUND',
   'CLAUDE_CODE',
   'CODEX',
+  'CLAUDE_TELEMETRY',
+  'CODEX_TELEMETRY',
 ]
-/** Sources the API accepts on creation: CLAUDE_CODE and CODEX are reserved for the local import. */
+/** Sources the API accepts on creation: the import and telemetry sources are reserved to those channels. */
 export const WRITABLE_SOURCES: readonly RequestSource[] = ['MANUAL', 'EXTERNAL', 'PLAYGROUND']
 
 export type SortField = 'occurredAt' | 'cost' | 'totalTokens' | 'latency'

@@ -31,6 +31,11 @@ function claudeConfig(token: string, projectId: string): string {
   return lines.join('\n')
 }
 
+/** Per-repository form: only the project changes, the token and endpoint stay in the global settings. */
+function claudeRepositoryConfig(projectId: string): string {
+  return JSON.stringify({ env: { OTEL_RESOURCE_ATTRIBUTES: `tokenscope.project_id=${projectId}` } }, null, 2)
+}
+
 function codexConfig(token: string): string {
   return `[otel]
 log_user_prompt = false
@@ -74,7 +79,7 @@ export function TelemetryPanel() {
         {toggle.isError && <InlineError problem={describeError(toggle.error)} />}
         <Field
           label="Project for Claude Code records"
-          hint="Without a project, records go to your “Telemetry” project, as do Codex records."
+          hint="Telemetry does not carry the working directory: without a project, records go to your “Telemetry” project, as do Codex records. Pick the project the local import created for a repository to keep that repository in one project."
         >
           <Select
             value={projectId}
@@ -89,6 +94,12 @@ export function TelemetryPanel() {
               <p className="mb-1 font-medium">Claude Code: shell settings, before starting a session</p>
               <pre className="overflow-x-auto rounded-md bg-zinc-100 p-3 text-xs dark:bg-zinc-800">{claudeConfig(user.telemetryToken, projectId)}</pre>
             </div>
+            {projectId && (
+              <div>
+                <p className="mb-1 font-medium">Claude Code, one repository: .claude/settings.local.json at its root</p>
+                <pre className="overflow-x-auto rounded-md bg-zinc-100 p-3 text-xs dark:bg-zinc-800">{claudeRepositoryConfig(projectId)}</pre>
+              </div>
+            )}
             <div>
               <p className="mb-1 font-medium">Codex: ~/.codex/config.toml</p>
               <pre className="overflow-x-auto rounded-md bg-zinc-100 p-3 text-xs dark:bg-zinc-800">{codexConfig(user.telemetryToken)}</pre>
@@ -97,8 +108,9 @@ export function TelemetryPanel() {
         )}
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           These settings contain your telemetry token: keep them private. Start the Collector with{' '}
-          <code>docker compose --profile telemetry up -d</code>. Leave prompt, response and tool-detail logging disabled. A call
-          also imported from local sessions is counted twice. Details in docs/telemetry.md.
+          <code>docker compose --profile telemetry up -d</code>. Leave prompt, response and tool-detail logging disabled.
+          Telemetry and the local session import report the same calls: use one channel per tool, or a call is counted twice.
+          Rows are labelled “(telemetry)” or “(local import)”. Details in docs/telemetry.md.
         </p>
       </div>
     </Panel>

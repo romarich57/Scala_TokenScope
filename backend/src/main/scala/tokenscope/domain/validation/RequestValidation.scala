@@ -123,11 +123,14 @@ object RequestValidation:
       instantValue <- instant("occurredAt", occurredAt)
     yield RequestData(project, modelRef, usage, latency, requestStatus, instantValue)
 
-  // Imported rows are identified by their source, so the API cannot forge one.
+  // Imported and telemetry rows are identified by their source, so the API cannot forge one.
   private def publicSource(raw: String): Either[Validation, RequestSource] =
     RequestSource.fromWire(raw) match
-      case Some(RequestSource.ClaudeCode | RequestSource.Codex) =>
-        Left(Validation("source", "Reserved for local imports"))
+      case Some(
+            RequestSource.ClaudeCode | RequestSource.Codex | RequestSource.ClaudeTelemetry |
+            RequestSource.CodexTelemetry
+          ) =>
+        Left(Validation("source", "Reserved for local imports and telemetry"))
       case Some(source) => Right(source)
       case None         => Left(Validation("source", "Unknown request source"))
 

@@ -84,6 +84,8 @@ L'import enregistre les sessions de la machine du backend dans le compte qui le 
 
 Le rapport compte les fichiers effectivement analysés (`filesScanned`) séparément de ceux ignorés car inchangés (`filesSkippedUnchanged`). Un second import simultané reçoit `409 IMPORT_ALREADY_RUNNING`. Le statut expose `running`, `lastReport` et les sources détectées. Les empreintes de fichier (date de modification et taille) sont conservées en mémoire ; un redémarrage déclenche une relecture au prochain import. Les UUID stables empêchent une seconde insertion en PostgreSQL.
 
+Les lignes importées portent la source `CLAUDE_CODE` ou `CODEX` ; celles reçues par télémétrie portent `CLAUDE_TELEMETRY` ou `CODEX_TELEMETRY`. Un même appel reçu par les deux canaux n'est pas rapproché : voir [docs/telemetry.md](../docs/telemetry.md) pour le choix du canal.
+
 L'import ne traite que les métadonnées JSONL des sous-dossiers `projects/` et `sessions/`. Les fichiers d'authentification ne sont ni montés ni ouverts. Les lignes JSON invalides ou tronquées sont comptées et ignorées. Un fichier illisible n'interrompt pas l'import des autres fichiers : il reste éligible au prochain import, et ses lignes déjà enregistrées ne sont pas réinsérées. Sans `cwd` dans une entrée Claude Code, le projet de secours correspond au dossier du journal, dont le nom encodé ne permet pas de retrouver de manière fiable le chemin d'origine.
 
 Sous Linux, pour lire des journaux privés dans Compose sans élargir leurs permissions, lancer avec `BACKEND_UID=$(id -u) BACKEND_GID=$(id -g) docker compose up --build -d` depuis un compte non root. Les montages restent en lecture seule. Sur Windows, utiliser les chemins d'hôte explicites dans `.env`.

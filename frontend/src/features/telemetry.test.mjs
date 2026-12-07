@@ -92,6 +92,8 @@ test('Settings switches reception for the signed-in user and shows CLI settings 
       select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     })
     assert.match(view.host.textContent, /tokenscope\.project_id=p-alpha/)
+    assert.match(view.host.textContent, /\.claude\/settings\.local\.json/)
+    assert.match(view.host.textContent, /one channel per tool/)
 
     await act(async () => view.host.querySelector('button').click())
     await settle(() => view.host.textContent.includes('Reception is on'))

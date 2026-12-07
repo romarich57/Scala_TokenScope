@@ -65,7 +65,8 @@ object TelemetryEndpointsSpec extends ZIOSpecDefault:
           first <- send(logs("r1"), token)
           again <- send(logs("r1"), token)
           status <- call(s"$telemetry/status")
-          rows <- call(s"$prefix/requests?source=CLAUDE_CODE")
+          rows <- call(s"$prefix/requests?source=CLAUDE_TELEMETRY")
+          imported <- call(s"$prefix/requests?source=CLAUDE_CODE")
           projects <- call(s"$prefix/projects")
         yield assertTrue(
           missing.status == Status.Unauthorized,
@@ -78,6 +79,8 @@ object TelemetryEndpointsSpec extends ZIOSpecDefault:
           status.body.contains("\"enabled\":true"),
           !status.body.contains("\"lastClaude\":null"),
           rows.body.contains("\"total\":1"),
+          rows.body.contains("\"source\":\"CLAUDE_TELEMETRY\""),
+          imported.body.contains("\"total\":0"),
           rows.body.contains("\"projectName\":\"Telemetry\""),
           projects.body.contains("\"slug\":\"telemetry\"")
         )
@@ -96,13 +99,17 @@ object TelemetryEndpointsSpec extends ZIOSpecDefault:
           theirRows <- call(s"$prefix/requests", headers = otherCookie)
           theirStatus <- call(s"$telemetry/status", headers = otherCookie)
           myRows <- call(s"$prefix/requests?projectId=$mine")
+          projects <- call(s"$prefix/projects")
         yield assertTrue(
           intrusion.status == Status.Ok,
           intrusion.body.contains("\"rejectedLogRecords\":\"1\""),
           own.body == "{}",
           theirRows.body.contains("\"total\":0"),
           theirStatus.body.contains("\"lastClaude\":null"),
-          myRows.body.contains("\"total\":1")
+          myRows.body.contains("\"total\":1"),
+          myRows.body.contains("\"source\":\"CLAUDE_TELEMETRY\""),
+          // A call sent to a chosen project never creates the default "Telemetry" project.
+          !projects.body.contains("\"slug\":\"telemetry\"")
         )
       }
     },

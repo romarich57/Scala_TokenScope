@@ -71,8 +71,18 @@ const SOURCE_LABELS: Record<string, string> = {
   EXTERNAL: 'External',
   DEMO: 'Demo',
   PLAYGROUND: 'Playground',
-  CLAUDE_CODE: 'Claude Code',
-  CODEX: 'Codex',
+  // The same tool reaches TokenScope by two channels; the label tells them apart.
+  CLAUDE_CODE: 'Claude Code (local import)',
+  CODEX: 'Codex (local import)',
+  CLAUDE_TELEMETRY: 'Claude Code (telemetry)',
+  CODEX_TELEMETRY: 'Codex (telemetry)',
+}
+
+const TOOL_LABELS: Record<string, string> = { CLAUDE_CODE: 'Claude Code', CODEX: 'Codex' }
+
+/** Name of an importable tool, as reported by the local import (no channel in the label). */
+export function formatTool(tool: string): string {
+  return TOOL_LABELS[tool] ?? tool
 }
 
 export function formatSource(source: string): string {
