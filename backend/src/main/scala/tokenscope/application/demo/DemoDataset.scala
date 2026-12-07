@@ -17,7 +17,7 @@ object DemoDataset:
   private val secondsPerDay = 86400L
 
   /** Every row lies in the 30 days that end at `now`, so the dashboard never shows future usage. */
-  def generate(now: Instant): DemoData =
+  def generate(userId: UserId, now: Instant): DemoData =
     val oldest = now.minus(Duration.ofDays(days.toLong))
     val projects = List(
       "demo-chatbot" -> "Demo Chatbot",
@@ -25,7 +25,15 @@ object DemoDataset:
       "demo-content-generator" -> "Demo Content Generator",
       "demo-agents" -> "Demo Agents"
     ).map { (slug, name) =>
-      Project(ProjectId(DeterministicUuid.from(s"project:$slug")), name, slug, None, None, oldest)
+      Project(
+        ProjectId(DeterministicUuid.from(s"project:${userId.value}:$slug")),
+        userId,
+        name,
+        slug,
+        None,
+        None,
+        oldest
+      )
     }
     val models = demoModels(oldest)
     val allModels = (DefaultCatalog.models(oldest) ++ models).toVector
@@ -45,10 +53,13 @@ object DemoDataset:
         val status = if statusSample % 100 < 8 then RequestStatus.Error else RequestStatus.Success
         // At most one day before `now - offset days`: never after the load, never before `oldest`.
         val at = now.minus(Duration.ofDays(offset.toLong)).minusSeconds(counts % secondsPerDay)
-        // The ID depends only on the relative slot, so a later reload inserts nothing new.
-        val id = RequestId(DeterministicUuid.from(s"demo:${project.slug}:$offset:$index"))
+        // The ID depends only on the user and relative slot, so a later reload inserts nothing new.
+        val id = RequestId(
+          DeterministicUuid.from(s"demo:${userId.value}:${project.slug}:$offset:$index")
+        )
         val row = AIRequest(
           id,
+          userId,
           project.id,
           selected.id,
           usage,
