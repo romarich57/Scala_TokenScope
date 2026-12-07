@@ -9,7 +9,7 @@ object AuthEndpointsSpec extends ZIOSpecDefault:
   private val authPath = s"$prefix/auth"
 
   def spec = suite("Authentication and user isolation HTTP endpoints")(
-    test("registers a new user and rejects duplicate usernames") {
+    test("registers a new user and rejects duplicate or blank usernames") {
       seed {
         for
           created <- call(
@@ -27,15 +27,15 @@ object AuthEndpointsSpec extends ZIOSpecDefault:
           invalid <- call(
             s"$authPath/register",
             Method.POST,
-            """{"username":"a","password":"123"}""",
+            """{"username":"   ","password":""}""",
             auth = false
           )
         yield assertTrue(
           created.status == Status.Created,
-          created.text("user", "username").contains("alice"),
-          created.text("token").exists(_.nonEmpty),
+          created.text("username").contains("alice"),
+          created.text("telemetryToken").exists(_.startsWith("tok_")),
           duplicate.status == Status.Conflict,
-          duplicate.error("USERNAME_TAKEN"),
+          duplicate.error("DUPLICATE_USERNAME"),
           invalid.status == Status.BadRequest,
           invalid.error("VALIDATION_ERROR")
         )
@@ -70,23 +70,23 @@ object AuthEndpointsSpec extends ZIOSpecDefault:
           )
         yield assertTrue(
           ok.status == Status.Ok,
-          ok.text("user", "username").contains("bob"),
-          ok.text("token").exists(_.nonEmpty),
+          ok.text("username").contains("bob"),
+          ok.sessionToken.exists(_.nonEmpty),
           wrongPass.status == Status.Unauthorized,
-          wrongPass.error("INVALID_CREDENTIALS"),
+          wrongPass.error("UNAUTHORIZED"),
           unknownUser.status == Status.Unauthorized,
-          unknownUser.error("INVALID_CREDENTIALS")
+          unknownUser.error("UNAUTHORIZED")
         )
       }
     },
-    test("denies access without a valid bearer token on protected routes") {
+    test("denies access without a valid session cookie on protected routes") {
       seed {
-        val badToken = bearer("tok_nonexistent_token")
+        val badCookie = sessionCookie("00000000-0000-0000-0000-000000000000")
         for
           noProjects <- call(s"$prefix/projects", auth = false)
           noRequests <- call(s"$prefix/requests", auth = false)
           noStats <- call(s"$prefix/stats", auth = false)
-          invalidToken <- call(s"$prefix/projects", headers = badToken, auth = false)
+          invalidSession <- call(s"$prefix/projects", headers = badCookie, auth = false)
         yield assertTrue(
           noProjects.status == Status.Unauthorized,
           noProjects.error("UNAUTHORIZED"),
@@ -94,8 +94,8 @@ object AuthEndpointsSpec extends ZIOSpecDefault:
           noRequests.error("UNAUTHORIZED"),
           noStats.status == Status.Unauthorized,
           noStats.error("UNAUTHORIZED"),
-          invalidToken.status == Status.Unauthorized,
-          invalidToken.error("UNAUTHORIZED")
+          invalidSession.status == Status.Unauthorized,
+          invalidSession.error("UNAUTHORIZED")
         )
       }
     },
@@ -103,20 +103,32 @@ object AuthEndpointsSpec extends ZIOSpecDefault:
       val requestId = "39b51cec-e71a-4df7-8fa0-7ba0112dc987"
       seed {
         for
-          aliceReg <- call(
+          _ <- call(
             s"$authPath/register",
             Method.POST,
             """{"username":"alice-iso","password":"password123"}""",
             auth = false
           )
-          bobReg <- call(
+          _ <- call(
             s"$authPath/register",
             Method.POST,
             """{"username":"bob-iso","password":"password123"}""",
             auth = false
           )
-          aliceHeaders = bearer(aliceReg.text("token").getOrElse(""))
-          bobHeaders = bearer(bobReg.text("token").getOrElse(""))
+          aliceLogin <- call(
+            s"$authPath/login",
+            Method.POST,
+            """{"username":"alice-iso","password":"password123"}""",
+            auth = false
+          )
+          bobLogin <- call(
+            s"$authPath/login",
+            Method.POST,
+            """{"username":"bob-iso","password":"password123"}""",
+            auth = false
+          )
+          aliceHeaders = sessionCookie(aliceLogin.sessionToken.getOrElse(""))
+          bobHeaders = sessionCookie(bobLogin.sessionToken.getOrElse(""))
 
           aliceProjectId <- project("Alice Secret Project", headers = aliceHeaders)
           createReq <- call(

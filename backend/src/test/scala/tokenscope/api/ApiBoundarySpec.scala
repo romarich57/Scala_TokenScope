@@ -59,7 +59,7 @@ object ApiBoundarySpec extends ZIOSpecDefault:
         for
           url <- toUrl(path)
           token <- defaultToken
-          authHeaders = bearer(token)
+          authHeaders = sessionCookie(token)
           initial <- call(path, Method.POST, """{"name":"Normal"}""", headers = authHeaders)
           buffered <- ApiTestSupport.run(
             Request(

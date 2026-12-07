@@ -43,8 +43,21 @@ private[api] object ApiTestSupport:
           case _ => false
         }
 
-  def bearer(token: String): Headers =
-    Headers("authorization", s"Bearer $token")
+    def sessionToken: Option[String] =
+      headers
+        .get("set-cookie")
+        .flatMap { raw =>
+          raw
+            .split(";")
+            .map(_.trim)
+            .collectFirst {
+              case part if part.startsWith("tokenscope_session=") =>
+                part.stripPrefix("tokenscope_session=")
+            }
+        }
+
+  def sessionCookie(token: String): Headers =
+    Headers("cookie", s"tokenscope_session=$token")
 
   def defaultToken: ZIO[AuthService, Throwable, String] =
     ZIO
@@ -65,8 +78,8 @@ private[api] object ApiTestSupport:
     for
       url <- toUrl(path)
       effectiveHeaders <-
-        if auth && headers.get("authorization").isEmpty then
-          defaultToken.map(token => headers ++ bearer(token))
+        if auth && headers.get("cookie").isEmpty then
+          defaultToken.map(token => headers ++ sessionCookie(token))
         else ZIO.succeed(headers)
       body =
         if json.isEmpty then Body.empty
