@@ -4,13 +4,20 @@ import java.sql.ResultSet
 import tokenscope.domain.model.*
 import Jdbc.{decimal, instant, optionalLong, uuid}
 
-/** Rebuild domain values from rows. The database constraints already guarantee the invariants
-  * (counters all present or all absent, base prices together), so an impossible value is a defect.
-  */
 private[postgres] object RowMappers:
+  def user(row: ResultSet): User =
+    User(
+      UserId(uuid(row, "id")),
+      row.getString("username"),
+      row.getString("password"),
+      row.getString("telemetry_token"),
+      instant(row, "created_at")
+    )
+
   def project(row: ResultSet): Project =
     Project(
       ProjectId(uuid(row, "id")),
+      UserId(uuid(row, "user_id")),
       row.getString("name"),
       row.getString("slug"),
       Option(row.getString("description")),
@@ -52,6 +59,7 @@ private[postgres] object RowMappers:
       .getOrElse(throw IllegalStateException("Invalid stored request source"))
     AIRequest(
       RequestId(uuid(row, "id")),
+      UserId(uuid(row, "user_id")),
       ProjectId(uuid(row, "project_id")),
       ModelId(uuid(row, "model_id")),
       usage,
