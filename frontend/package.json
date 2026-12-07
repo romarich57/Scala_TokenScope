@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test src/data/*.test.mjs src/features/*.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.5",
@@ -29,6 +30,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.8",
     "globals": "17.15.0",
+    "jsdom": "26.1.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",

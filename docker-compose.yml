@@ -54,5 +54,21 @@ services:
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
 
+  collector:
+    build:
+      context: ./backend
+      dockerfile: Collector.Dockerfile
+    profiles: [telemetry]
+    volumes:
+      - ./backend/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: unless-stopped
+
 volumes:
   tokenscope-data:

@@ -24,9 +24,10 @@ Documents de référence :
 - **Backend :** sbt 1.13.1, Scala 3.10.1, ZIO 2.1.27 et ZIO HTTP 3.12.0. En mémoire ou sur PostgreSQL, l'API expose les comptes (connexion par session), les consommations, les statistiques, le catalogue, les projets, l'export CSV, la démonstration et l'import local Claude Code/Codex, ainsi que `/health`, `/health/ready`, `/docs` et `/openapi.json`.
 - **Sous-projet `it`** (dossier `backend/integration-tests/`) : suites de contrat et tests de concurrence, d'import, de migrations et de contraintes sur PostgreSQL 18 via Testcontainers.
 - **Frontend :** React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, React Router et TanStack Query, versions fixées dans `frontend/package.json`. Page de connexion, écrans Dashboard, Requests, Projects et Settings ; le Playground n'est pas réalisé. Organisation dans `frontend/README.md` et `docs/architecture.md` §4.
+- **Télémétrie :** réception OTLP de Claude Code et Codex par un Collector facultatif (profil Compose `telemetry`), authentifiée par le jeton personnel, activée par utilisateur, avec notifications SSE ; voir `docs/telemetry.md`.
 - **Docker :** `docker-compose.yml` lance PostgreSQL, le backend issu de `backend/Dockerfile` et l'interface issue de `frontend/Dockerfile` (nginx, port 3000). La configuration d'exemple est dans `.env.example`. `scripts/seed-demo.sh` charge les données de démonstration sur demande dans un compte existant (`TOKENSCOPE_USERNAME`, `TOKENSCOPE_PASSWORD`).
 - **Documentation backend :** le README racine contient le démarrage, les exemples d'API et les explications sur les fonctions pures et la concurrence. La configuration détaillée est dans `backend/README.md`.
-- **Branches :** `main` et `dev` ; le backend, le frontend et l'authentification ont été intégrés depuis `feature/backend`, `feature/frontend` et `feature/auth` (voir §8.1).
+- **Branches :** `main` et `dev` ; le backend, le frontend, l'authentification et la télémétrie ont été intégrés depuis `feature/backend`, `feature/frontend`, `feature/auth` et `feature/telemetry` (adaptée sur `feature/telemetry-auth`) (voir §8.1).
 
 Résumé du sens des dépendances (détail dans `docs/architecture.md`) :
 
@@ -61,7 +62,8 @@ Les commandes backend marquées ✅ ont été exécutées avec succès le 4 déc
 | Formater le backend ✅ | `cd backend && sbt scalafmtAll scalafmtSbt it/scalafmtAll` |
 | Assembler le JAR autonome ✅ | `cd backend && sbt assembly` |
 | Frontend en développement | `cd frontend && npm ci && npm run dev` |
-| Vérification frontend ✅ (5 décembre) | `cd frontend && npm run lint && npx tsc -b && npm run build` |
+| Vérification frontend ✅ (7 décembre) | `cd frontend && npm run lint && npx tsc -b && npm run build && npm test` |
+| Stack avec le Collector de télémétrie ✅ | `docker compose --profile telemetry up --build -d --wait` |
 | Backend et PostgreSQL dans Docker ✅ | `docker compose up --build -d --wait` (lance aussi le frontend sur le port 3000) |
 
 Avant de modifier le code, inspecter l'arborescence, les fichiers de configuration, les dépendances, les tests et les conventions déjà présents. Respecter les décisions documentées. Mettre à jour cette section dès que la structure réelle diverge de la cible ou évolue.
@@ -77,7 +79,7 @@ Le périmètre comprend :
 - Calculer les coûts à partir des tarifs configurés et les agréger sur différentes périodes.
 - Présenter les indicateurs, historiques et filtres dans une interface web locale.
 
-Hors périmètre du rendu : mode gateway ou proxy vers les API IA, OpenTelemetry, collecteur distant, budgets (PRD §4.1 et §23). Ne pas les implémenter sans validation explicite.
+Hors périmètre du rendu : mode gateway ou proxy vers les API IA, collecteur distant, budgets (PRD §4.1 et §23). La réception OpenTelemetry locale décrite dans `docs/telemetry.md` a été validée le 7 décembre 2026. Ne pas les implémenter sans validation explicite.
 
 Authentification (validée le 7 décembre 2026) : comptes à identifiant et mot de passe, session en mémoire portée par un cookie HttpOnly, données cloisonnées par utilisateur et catalogue commun. La sécurité reste volontairement simple (mots de passe non hachés) ; ne pas la complexifier sans validation.
 
