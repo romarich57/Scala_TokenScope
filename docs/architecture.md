@@ -38,11 +38,14 @@ Principe directeur : **toute la logique métier vit dans le backend**, dans `dom
 ├── Scala.md             Conventions Scala et programmation fonctionnelle
 ├── docs/
 │   ├── PRD.md           Spécification fonctionnelle et technique
-│   └── architecture.md  Ce document
+│   ├── architecture.md  Ce document
+│   ├── deployment.md    Déploiement sur un serveur derrière nginx
+│   └── telemetry.md     Réception OTLP de Claude Code et Codex
 ├── backend/             API REST Scala (détail en §3)
 ├── frontend/            Interface React + TypeScript + Vite (détail en §4)
 ├── scripts/             chargement des données de démonstration via l'API
 ├── docker-compose.yml   lancement de PostgreSQL, du backend et du frontend
+├── docker-compose.prod.yml  surcharges pour un serveur (docs/deployment.md)
 └── .env.example         variables d'environnement documentées
 ```
 

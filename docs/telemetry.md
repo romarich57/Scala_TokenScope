@@ -24,7 +24,7 @@ Démarrer le Collector avec le reste de l'application :
 docker compose --profile telemetry up --build -d --wait
 ```
 
-Les ports OTLP ne sont publiés que sur `127.0.0.1`. La page Settings affiche les réglages ci-dessous, déjà remplis avec le jeton de l'utilisateur et, au choix, un projet.
+Les ports OTLP ne sont publiés que sur `127.0.0.1`. Sur un serveur, nginx relaie `https://<domaine>/otlp/` vers le port HTTP du Collector, et l'adresse affichée est fixée par `OTLP_PUBLIC_ENDPOINT` (voir [deployment.md](deployment.md)). La page Settings affiche les réglages ci-dessous, déjà remplis avec le jeton de l'utilisateur, l'adresse du Collector et, au choix, un projet.
 
 Claude Code, dans le shell, avant de démarrer une session :
 
@@ -63,7 +63,9 @@ Pour Codex : `conversation.id`, `model`, `event.timestamp`, `input_token_count`,
 
 - **Double comptage télémétrie et import local** : une même requête reçue par télémétrie puis importée depuis les journaux locaux est comptée deux fois, car les deux canaux n'ont pas d'identifiant commun. Choisir l'un des deux canaux pour un outil donné.
 - **Pertes possibles** : les files du Collector et du backend sont en mémoire et les nouvelles tentatives bornées (30 s). Un arrêt peut perdre des événements, sans conséquence sur les données déjà enregistrées.
-- **Validation réelle** : le parcours Collector → backend → PostgreSQL a été vérifié avec des lots OTLP/JSON construits selon la documentation Claude Code et avec un export réel de Codex 0.167 (fixture). Il n'a pas encore été vérifié avec une session Claude Code ou Codex réelle.
+- **Validation réelle** : le parcours a été vérifié le 7 décembre 2026 avec une session Claude Code réelle (`claude -p`, export `http/protobuf`) vers l'instance déployée : chaque appel au modèle est enregistré dans le compte du jeton et notifié au Dashboard en quelques secondes. Codex a été vérifié avec un export réel de Codex 0.167 (fixture), pas encore avec une session réelle.
+- **Jeton erroné** : le Collector accepte le lot (200) avant que le backend ne le refuse (401) ; la CLI ne signale donc rien. Si rien n'arrive, vérifier le jeton affiché dans Settings et l'activation de la réception.
+- **Modèles hors catalogue** : un alias de la CLI peut désigner un identifiant daté absent du catalogue (par exemple `claude-haiku-4-5-20251001`). Le modèle est créé sans tarif et le coût reste indisponible jusqu'à la saisie d'un tarif dans Settings (Models).
 - Lors du premier essai, trois lots envoyés quelques secondes après le démarrage du Collector ont été refusés par le backend avec un 401. Le problème n'a pas pu être reproduit ensuite, y compris juste après un redémarrage du Collector ou avec des envois parallèles de plusieurs utilisateurs.
 
 ## Routes

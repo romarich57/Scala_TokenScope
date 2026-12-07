@@ -218,3 +218,7 @@ Plusieurs clients HTTP, l'import manuel et l'import périodique peuvent écrire 
 ## Télémétrie
 
 Claude Code et Codex peuvent envoyer leurs consommations en temps réel. Démarrez le Collector avec `docker compose --profile telemetry up --build -d --wait`, activez la télémétrie dans Settings, puis copiez dans votre shell (Claude Code) ou dans `~/.codex/config.toml` (Codex) les réglages affichés, qui contiennent votre jeton personnel. Les consommations reçues vont dans votre compte uniquement. Fonctionnement, données lues et limites : [docs/telemetry.md](docs/telemetry.md).
+
+## Instance en ligne
+
+Une instance est déployée sur <https://tokenscope.romdev.cloud>. Créez un compte, activez la télémétrie dans Settings, puis copiez les réglages affichés dans le shell où vous lancez Claude Code (ou dans `~/.codex/config.toml`) : les consommations s'affichent sur le Dashboard quelques secondes après chaque requête. Swagger y est disponible sur `/docs`. L'import local n'y est pas actif : le serveur n'a pas accès aux journaux de votre poste. Installation et mise à jour : [docs/deployment.md](docs/deployment.md).
