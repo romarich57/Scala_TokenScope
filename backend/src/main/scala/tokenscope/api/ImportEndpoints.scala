@@ -38,11 +38,7 @@ object ImportEndpoints:
       )
     ),
     status.implement(_ =>
-      ApiErrors.map(
-        for
-          userId <- ZIO.service[UserId]
-          st     <- ZIO.serviceWithZIO[ImportService](_.status(userId))
-        yield ImportStatusResponse.from(st)
-      )
+      ApiErrors.map(ZIO.serviceWithZIO[ImportService](_.status).map(ImportStatusResponse.from))
     )
+    
   )

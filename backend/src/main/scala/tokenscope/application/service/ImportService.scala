@@ -34,11 +34,11 @@ final class ImportService private (
   def runOnce(userId: UserId): IO[AppError, ImportReport] =
     gate.tryWithPermit(run(userId)).someOrFail(AppError.ImportAlreadyRunning)
 
-  def status(userId: UserId): IO[AppError, ImportStatus] =
+  def status: IO[AppError, ImportStatus] =
     for
-      sources <- ZIO.foreach(tools)(tool => scanner.available(tool).map(DetectedSource(tool, _)))
+      sources   <- ZIO.foreach(tools)(tool => scanner.available(tool).map(DetectedSource(tool, _)))
       available <- gate.available
-      report <- lastReport.get
+      report    <- lastReport.get
     yield ImportStatus(available == 0, report, sources)
 
   /** Runs an import now, then `interval` after the end of each attempt. The fiber belongs to the
