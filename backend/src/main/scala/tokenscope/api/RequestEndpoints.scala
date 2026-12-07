@@ -2,6 +2,7 @@ package tokenscope.api
 
 import tokenscope.api.dto.*
 import tokenscope.application.service.RequestService
+import tokenscope.domain.model.UserId
 import zio.ZIO
 import zio.http.{QueryParams as _, *}
 import zio.http.codec.{Doc, PathCodec, StatusCodec}
@@ -21,6 +22,7 @@ object RequestEndpoints:
       .out[RequestResponse](Status.Created, json)
       ?? Doc.p("Record a consumption using the model's current prices."),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.NotFound,
     Status.Conflict,
     Status.RequestEntityTooLarge
@@ -31,17 +33,20 @@ object RequestEndpoints:
       .query[PagingQuery]
       .out[RequestsResponse](json)
       ?? Doc.p("List and filter consumptions with stable pagination."),
-    Status.BadRequest
+    Status.BadRequest,
+    Status.Unauthorized
   )
   private[api] val get = ApiErrors.endpoint(
     Endpoint(RoutePattern.GET / byId).out[RequestResponse](json) ?? Doc.p("Read a consumption."),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.NotFound
   )
   private[api] val update = ApiErrors.endpoint(
     Endpoint(RoutePattern.PUT / byId).in[UpdateRequestBody](json).out[RequestResponse](json)
       ?? Doc.p("Replace a consumption if its version still matches."),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.NotFound,
     Status.Conflict,
     Status.RequestEntityTooLarge
@@ -52,47 +57,55 @@ object RequestEndpoints:
       .outCodec(StatusCodec.status(Status.NoContent))
       ?? Doc.p("Delete a consumption if its version still matches."),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.NotFound,
     Status.Conflict
   )
 
-  val routes: Routes[RequestService, Nothing] = Routes(
+  val routes: Routes[RequestService & UserId, Nothing] = Routes(
     create.implement(body =>
       ApiErrors.map(
-        ZIO.serviceWithZIO[RequestService](_.create(body.toInput)).map(RequestResponse.from)
+        for
+          userId  <- ZIO.service[UserId]
+          created <- ZIO.serviceWithZIO[RequestService](_.create(userId, body.toInput))
+        yield RequestResponse.from(created)
       )
     ),
     list.implement { (filter, paging) =>
       ApiErrors.map {
         for
+          userId  <- ZIO.service[UserId]
           filters <- ZIO.fromEither(filter.validated)
-          page <- ZIO.fromEither(paging.validated)
-          rows <- ZIO.serviceWithZIO[RequestService](_.list(filters, page))
+          page    <- ZIO.fromEither(paging.validated)
+          rows    <- ZIO.serviceWithZIO[RequestService](_.list(userId, filters, page))
         yield RequestsResponse.from(rows, page)
       }
     },
     get.implement(raw =>
       ApiErrors.map {
-        ZIO
-          .fromEither(QueryParams.requestId(raw))
-          .flatMap(id => ZIO.serviceWithZIO[RequestService](_.get(id)).map(RequestResponse.from))
+        for
+          userId <- ZIO.service[UserId]
+          id     <- ZIO.fromEither(QueryParams.requestId(raw))
+          req    <- ZIO.serviceWithZIO[RequestService](_.get(userId, id))
+        yield RequestResponse.from(req)
       }
     ),
     update.implement { (raw, body) =>
       ApiErrors.map {
-        ZIO
-          .fromEither(QueryParams.requestId(raw))
-          .flatMap(id =>
-            ZIO.serviceWithZIO[RequestService](_.update(id, body.toInput)).map(RequestResponse.from)
-          )
+        for
+          userId  <- ZIO.service[UserId]
+          id      <- ZIO.fromEither(QueryParams.requestId(raw))
+          updated <- ZIO.serviceWithZIO[RequestService](_.update(userId, id, body.toInput))
+        yield RequestResponse.from(updated)
       }
     },
     delete.implement { (raw, version) =>
       ApiErrors.map {
         for
-          id <- ZIO.fromEither(QueryParams.requestId(raw))
+          userId   <- ZIO.service[UserId]
+          id       <- ZIO.fromEither(QueryParams.requestId(raw))
           expected <- ZIO.fromEither(QueryParams.expectedVersion(version))
-          _ <- ZIO.serviceWithZIO[RequestService](_.delete(id, expected))
+          _        <- ZIO.serviceWithZIO[RequestService](_.delete(userId, id, expected))
         yield ()
       }
     }

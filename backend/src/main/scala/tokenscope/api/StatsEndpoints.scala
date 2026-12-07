@@ -2,6 +2,7 @@ package tokenscope.api
 
 import tokenscope.api.dto.*
 import tokenscope.application.service.StatsService
+import tokenscope.domain.model.UserId
 import zio.ZIO
 import zio.http.*
 import zio.http.codec.Doc
@@ -18,6 +19,7 @@ object StatsEndpoints:
     Endpoint(RoutePattern.GET / path).query[FilterQuery].out[StatsResponse](json)
       ?? Doc.p("Get totals, daily series and breakdowns from one snapshot."),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.UnprocessableEntity
   )
   private[api] val top = ApiErrors.endpoint(
@@ -27,6 +29,7 @@ object StatsEndpoints:
       .out[TopResponse](json)
       ?? Doc.p("Rank models by consumption, cost, request count or latency."),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.UnprocessableEntity
   )
   private[api] val projects = ApiErrors.endpoint(
@@ -37,37 +40,39 @@ object StatsEndpoints:
         "Get statistics for all projects, including projects with no matching consumptions."
       ),
     Status.BadRequest,
+    Status.Unauthorized,
     Status.UnprocessableEntity
   )
 
-  val routes: Routes[StatsService, Nothing] = Routes(
+  val routes: Routes[StatsService & UserId, Nothing] = Routes(
     report.implement(raw =>
       ApiErrors.map {
-        ZIO
-          .fromEither(raw.validated)
-          .flatMap(filters =>
-            ZIO.serviceWithZIO[StatsService](_.report(filters)).map(StatsResponse.from)
-          )
+        for
+          userId  <- ZIO.service[UserId]
+          filters <- ZIO.fromEither(raw.validated)
+          stats   <- ZIO.serviceWithZIO[StatsService](_.report(userId, filters))
+        yield StatsResponse.from(stats)
       }
     ),
     top.implement { (raw, query) =>
       ApiErrors.map {
         for
+          userId  <- ZIO.service[UserId]
           filters <- ZIO.fromEither(raw.validated)
           ranking <- ZIO.fromEither(query.validated)
-          entries <- ZIO.serviceWithZIO[StatsService](_.top(filters, ranking.metric, ranking.n))
+          entries <- ZIO.serviceWithZIO[StatsService](
+                       _.top(userId, filters, ranking.metric, ranking.n)
+                     )
         yield TopResponse.from(ranking.metric, ranking.n, entries)
       }
     },
     projects.implement(raw =>
       ApiErrors.map {
-        ZIO
-          .fromEither(raw.validated)
-          .flatMap(filters =>
-            ZIO
-              .serviceWithZIO[StatsService](_.projects(filters))
-              .map(_.map(ProjectStatsResponse.from))
-          )
+        for
+          userId  <- ZIO.service[UserId]
+          filters <- ZIO.fromEither(raw.validated)
+          rows    <- ZIO.serviceWithZIO[StatsService](_.projects(userId, filters))
+        yield rows.map(ProjectStatsResponse.from)
       }
     )
   )
