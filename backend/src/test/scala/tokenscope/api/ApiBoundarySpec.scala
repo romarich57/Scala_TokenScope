@@ -16,12 +16,12 @@ object ApiBoundarySpec extends ZIOSpecDefault:
       val downRoutes = ApiRoutes.routes("postgres", ZIO.succeed(false), Set.empty)
       seed {
         for
-          health <- call("/health")
-          ready <- call("/health/ready")
-          down <- call("/health/ready", routes = downRoutes)
-          docs <- call("/docs")
-          spec <- call("/openapi.json")
-          missing <- call("/not-found")
+          health <- call("/health", auth = false)
+          ready <- call("/health/ready", auth = false)
+          down <- call("/health/ready", routes = downRoutes, auth = false)
+          docs <- call("/docs", auth = false)
+          spec <- call("/openapi.json", auth = false)
+          missing <- call("/not-found", auth = false)
         yield assertTrue(
           health.status == Status.Ok,
           health.text("status").contains("UP"),
@@ -58,14 +58,23 @@ object ApiBoundarySpec extends ZIOSpecDefault:
       seed {
         for
           url <- toUrl(path)
-          initial <- call(path, Method.POST, """{"name":"Normal"}""")
+          token <- defaultToken
+          authHeaders = bearer(token)
+          initial <- call(path, Method.POST, """{"name":"Normal"}""", headers = authHeaders)
           buffered <- ApiTestSupport.run(
-            Request.post(url, Body.fromChunk(tooLong, MediaType.application.json))
+            Request(
+              method = Method.POST,
+              url = url,
+              headers = authHeaders,
+              body = Body.fromChunk(tooLong, MediaType.application.json)
+            )
           )
           streamed <- ApiTestSupport.run(
-            Request.post(
-              url,
-              Body
+            Request(
+              method = Method.POST,
+              url = url,
+              headers = authHeaders,
+              body = Body
                 .fromStreamChunked(ZStream.fromChunk(tooLong))
                 .contentType(MediaType.application.json)
             )
@@ -85,10 +94,20 @@ object ApiBoundarySpec extends ZIOSpecDefault:
       val preflight = Headers("access-control-request-method", "POST")
       seed {
         for
-          allowedGet <- call("/health", headers = allowed)
-          deniedGet <- call("/health", headers = denied)
-          options <- call(s"$prefix/projects", Method.OPTIONS, headers = allowed ++ preflight)
-          deniedOptions <- call(s"$prefix/projects", Method.OPTIONS, headers = denied ++ preflight)
+          allowedGet <- call("/health", headers = allowed, auth = false)
+          deniedGet <- call("/health", headers = denied, auth = false)
+          options <- call(
+            s"$prefix/projects",
+            Method.OPTIONS,
+            headers = allowed ++ preflight,
+            auth = false
+          )
+          deniedOptions <- call(
+            s"$prefix/projects",
+            Method.OPTIONS,
+            headers = denied ++ preflight,
+            auth = false
+          )
         yield assertTrue(
           allowedGet.headers.get("access-control-allow-origin").contains(allowedOrigin),
           deniedGet.headers.get("access-control-allow-origin").isEmpty,
