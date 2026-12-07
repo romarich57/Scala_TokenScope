@@ -2,6 +2,34 @@
 
 La télémétrie enregistre les consommations au moment où Claude Code ou Codex appellent un modèle, sans attendre un import des journaux locaux. Elle s'ajoute à l'import local (PRD FR-11) sans le remplacer.
 
+## Import local ou télémétrie : choisir un canal par outil
+
+Les deux canaux enregistrent les mêmes appels, par des chemins différents. Leurs lignes portent des **sources distinctes**, visibles dans la colonne Source de Requests et dans le filtre « Source » :
+
+| | Import local | Télémétrie |
+|---|---|---|
+| Source des lignes | `CLAUDE_CODE`, `CODEX` (« … (local import) ») | `CLAUDE_TELEMETRY`, `CODEX_TELEMETRY` (« … (telemetry) ») |
+| Déclenchement | Bouton « Sync local sessions » (ou `IMPORT_INTERVAL`) : lit les dossiers `~/.claude` et `~/.codex` de la machine du backend | Automatique : la CLI envoie chaque appel, une fois configurée et la réception activée |
+| Historique antérieur | Oui : toutes les sessions encore présentes sur le disque | Non : seulement les appels faits après la configuration |
+| Projet | Un projet par dossier de travail, créé automatiquement | Un seul projet « Telemetry » par défaut, ou le projet choisi (voir ci-dessous) |
+| Backend distant | Impossible : le serveur ne voit pas votre disque (`docker-compose.prod.yml` monte des dossiers vides) | Oui : seule solution sur l'instance déployée |
+| Appels couverts | Ceux du journal de session, c'est-à-dire la conversation | Tous les appels API vus par la CLI. Observé avec Claude Code 2.1.284 : un appel secondaire à un modèle léger (Haiku), absent du journal local, est présent dans la télémétrie |
+| Doublons | Aucun avec lui-même (UUID v5 stables) | Aucun avec lui-même (retransmissions, appels parallèles) |
+
+**Règle : utiliser un seul canal par outil.** Un appel reçu par les deux canaux est compté deux fois, car les lignes ne sont pas rapprochées. Raisons : Codex 0.167 n'envoie aucun identifiant de requête, et pour Claude Code l'identifiant natif est commun (le `request_id` de la télémétrie égale le `requestId` du journal, vérifié) mais l'identité des lignes déjà importées inclut aussi l'identifiant du message, que la télémétrie ne fournit pas ; la changer dupliquerait les données existantes. Pour vérifier un total, filtrer sur une source.
+
+Choix conseillé :
+
+- **TokenScope lancé sur votre poste** (`docker compose up`) et besoin du détail par projet ou de l'historique : import local.
+- **Instance déployée**, ou suivi en temps réel : télémétrie.
+- **Claude Code en télémétrie et Codex en import local** (ou l'inverse) est cohérent : un canal par outil.
+
+### Parcours de test
+
+1. **Import local** : lancer l'application sur le poste qui a les sessions, créer un compte, cliquer sur « Sync local sessions » (Dashboard ou Settings), puis ouvrir Requests et filtrer sur la source « Claude Code (local import) ». Chaque dossier de travail apparaît comme un projet.
+2. **Télémétrie** : activer la réception dans Settings, copier les réglages affichés, démarrer **une nouvelle** session de la CLI (l'environnement est lu au lancement), faire une requête, puis filtrer sur « Claude Code (telemetry) ». Les lignes apparaissent en quelques dizaines de secondes dans le projet « Telemetry », ou dans le projet choisi.
+3. **Cohérence** : les deux filtres de source donnent deux jeux séparés. Sans filtre, leur somme compte deux fois les appels communs : ne garder qu'un canal par outil.
+
 ## Fonctionnement
 
 ```text
@@ -13,7 +41,14 @@ Backend ──jeton ▶ utilisateur ▶ TelemetryParser ▶ TelemetryService ▶
 - **Collector** : OpenTelemetry Collector Contrib 0.123.0, service Compose facultatif (profil `telemetry`). Il accepte gRPC et HTTP, Protobuf et JSON, ne garde que les événements `api_request` de Claude Code et `codex.sse_event` / `response.completed` de Codex, efface le corps des logs et toute clé hors liste autorisée, puis exporte en OTLP/JSON vers le backend. Il ne réécrit pas l'en-tête `Authorization` : il relaie celui de chaque client, et ses lots ne mélangent jamais deux jetons (`metadata_keys`).
 - **Identité** : le bearer est le **jeton de télémétrie personnel** de l'utilisateur, affiché dans Settings. Le backend retrouve le compte avec `AuthService.findUserByTelemetryToken` ; un jeton absent ou inconnu reçoit 401. Le compte interne `system` n'a pas de jeton utilisable.
 - **Activation** : chaque utilisateur active ou coupe la réception de son compte dans Settings (`PUT /api/v1/telemetry/settings`, session requise). Elle est coupée par défaut. Un lot reçu pour un compte où elle est coupée reçoit 400.
-- **Projet** : l'attribut de ressource `tokenscope.project_id` désigne un projet de l'utilisateur. Un projet d'un autre utilisateur ou inexistant fait rejeter l'enregistrement. Sans cet attribut, les consommations vont dans le projet « Telemetry » de l'utilisateur, créé au premier enregistrement.
+- **Projet** : les événements ne contiennent ni dossier de travail ni nom de projet (vérifié sur Claude Code 2.1.284 : seuls `session.id`, `user.id`, `organization.id`, `terminal.type` et les champs d'usage sont envoyés). TokenScope ne devine donc jamais le projet. L'attribut de ressource `tokenscope.project_id` désigne un projet de l'utilisateur ; un projet d'un autre utilisateur ou inexistant fait rejeter l'enregistrement. Sans cet attribut, les consommations vont dans le projet « Telemetry » de l'utilisateur, créé au premier enregistrement.
+- **Un projet par dépôt (Claude Code)** : le jeton et l'adresse restent dans les réglages globaux ; chaque dépôt déclare seulement son projet dans son `.claude/settings.local.json` (non versionné), avec l'UUID du projet copié depuis Settings :
+
+  ```json
+  { "env": { "OTEL_RESOURCE_ATTRIBUTES": "tokenscope.project_id=<uuid-du-projet>" } }
+  ```
+
+  Pour retrouver le projet que l'import local a créé pour ce dossier, choisir ce projet dans la liste de Settings : les deux canaux alimentent alors le même projet, jamais deux projets pour un même dépôt. Pour Codex, la configuration `[otel]` ne permet pas, à ce jour vérifié, d'ajouter cet attribut : ses lignes vont dans « Telemetry ». Pour le détail par projet de Codex, utiliser l'import local.
 - **Coût** : calculé par `CostCalculator` avec le tarif du catalogue. Un modèle inconnu est créé sans tarif ; le coût est alors indisponible, jamais nul.
 
 ## Configuration
@@ -61,7 +96,8 @@ Pour Codex : `conversation.id`, `model`, `event.timestamp`, `input_token_count`,
 
 ## Limites connues
 
-- **Double comptage télémétrie et import local** : une même requête reçue par télémétrie puis importée depuis les journaux locaux est comptée deux fois, car les deux canaux n'ont pas d'identifiant commun. Choisir l'un des deux canaux pour un outil donné.
+- **Double comptage télémétrie et import local** : une même requête reçue par télémétrie puis importée depuis les journaux locaux est comptée deux fois (voir « Import local ou télémétrie »). Les sources distinctes la rendent visible et filtrable, mais ne la suppriment pas : choisir l'un des deux canaux pour un outil donné.
+- **Lignes reçues avant la migration V6** : seules celles du projet « Telemetry » ont été reclassées en `CLAUDE_TELEMETRY` / `CODEX_TELEMETRY`. Celles envoyées vers un projet choisi gardent `CLAUDE_CODE` / `CODEX`, car rien ne les distingue d'une ligne importée.
 - **Pertes possibles** : les files du Collector et du backend sont en mémoire et les nouvelles tentatives bornées (30 s). Un arrêt peut perdre des événements, sans conséquence sur les données déjà enregistrées.
 - **Validation réelle** : le parcours a été vérifié le 7 décembre 2026 avec une session Claude Code réelle (`claude -p`, export `http/protobuf`) vers l'instance déployée : chaque appel au modèle est enregistré dans le compte du jeton et notifié au Dashboard en quelques secondes. Codex a été vérifié avec un export réel de Codex 0.167 (fixture), pas encore avec une session réelle.
 - **Jeton erroné** : le Collector accepte le lot (200) avant que le backend ne le refuse (401) ; la CLI ne signale donc rien. Si rien n'arrive, vérifier le jeton affiché dans Settings et l'activation de la réception.

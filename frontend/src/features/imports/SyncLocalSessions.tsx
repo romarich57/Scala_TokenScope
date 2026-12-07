@@ -3,7 +3,7 @@ import { Button } from '../../components/Button'
 import { InlineError } from '../../components/States'
 import { describeError } from '../../data/apiError'
 import type { ImportReport } from '../../data/types'
-import { formatInteger, formatSource } from '../../lib/format'
+import { formatInteger, formatTool } from '../../lib/format'
 import { useLocalImport } from './useImportActions'
 
 /** "Sync local sessions" button of the dashboard header (PRD §7.4 A, FR-11). */
@@ -41,7 +41,7 @@ function ImportSummary({ report, onDismiss }: { report: ImportReport; onDismiss:
       <ul className="mt-2 grid gap-1 text-emerald-900 sm:grid-cols-2 dark:text-emerald-200">
         {report.sources.map((source) => (
           <li key={source.tool}>
-            <span className="font-medium">{formatSource(source.tool)}</span>
+            <span className="font-medium">{formatTool(source.tool)}</span>
             {source.available
               ? `: ${formatInteger(source.imported)} imported, ${formatInteger(source.duplicates)} already known, ` +
                 `${formatInteger(source.filesScanned)} file(s) scanned, ${formatInteger(source.invalidLines)} invalid line(s)`

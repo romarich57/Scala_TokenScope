@@ -46,8 +46,8 @@ final class TelemetryService private (
       last <- lastSeen.get
     yield TelemetryStatus(
       enabled,
-      last.get((userId, RequestSource.ClaudeCode)).map(_.toString),
-      last.get((userId, RequestSource.Codex)).map(_.toString)
+      last.get((userId, RequestSource.ClaudeTelemetry)).map(_.toString),
+      last.get((userId, RequestSource.CodexTelemetry)).map(_.toString)
     )
 
   def setEnabled(userId: UserId, value: Boolean): IO[AppError, Unit] =
@@ -109,14 +109,14 @@ final class TelemetryService private (
         CostCalculator.computeCost(Some(entry.usage), model.pricing),
         entry.latency,
         RequestStatus.Success,
-        entry.tool.source,
+        entry.tool.telemetrySource,
         entry.occurredAt,
         now,
         now,
         1
       )
       inserted <- requests.insertAllIgnoringDuplicates(Chunk(row))
-      _ <- lastSeen.update(_.updated((userId, entry.tool.source), now))
+      _ <- lastSeen.update(_.updated((userId, entry.tool.telemetrySource), now))
       _ <- ZIO.when(inserted > 0)(changes.publish(userId))
     yield inserted
 
