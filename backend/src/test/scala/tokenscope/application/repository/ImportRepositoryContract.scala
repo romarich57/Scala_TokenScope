@@ -15,13 +15,14 @@ object ImportRepositoryContract:
         val path = "/work/one/shared"
         val other = "/work/two/shared"
         for
+          _ <- ensureUser
           projects <- ZIO.service[ProjectRepository]
           results <- simultaneous(List.fill(50)(path))(p =>
-            projects.findOrCreateByPath(p, "Shared", now)
+            projects.findOrCreateByPath(userId, p, "Shared", now)
           )
-          second <- projects.findOrCreateByPath(other, "Shared", now)
-          again <- projects.findOrCreateByPath(other, "Different name", now)
-          all <- projects.list
+          second <- projects.findOrCreateByPath(userId, other, "Shared", now)
+          again <- projects.findOrCreateByPath(userId, other, "Different name", now)
+          all <- projects.list(userId)
         yield assertTrue(
           results.count(_.created) == 1,
           results.map(_.value.id).toSet.size == 1,
@@ -35,9 +36,10 @@ object ImportRepositoryContract:
       },
       test("allocates different slugs for concurrent creation of projects with the same name") {
         for
+          _ <- ensureUser
           projects <- ZIO.service[ProjectRepository]
           results <- simultaneous(List("/one/same", "/two/same", "/three/same"))(
-            projects.findOrCreateByPath(_, "Same", now)
+            projects.findOrCreateByPath(userId, _, "Same", now)
           )
         yield assertTrue(
           results.forall(_.created),

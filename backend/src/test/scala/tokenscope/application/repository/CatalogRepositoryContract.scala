@@ -24,6 +24,7 @@ object CatalogRepositoryContract:
         val dashed = project.copy(id = projectId("contract:project-a"), slug = "zz-a")
         val joined = project.copy(id = projectId("contract:project-joined"), slug = "zza")
         for
+          _ <- ensureUser
           projects <- ZIO.service[ProjectRepository]
           created <- projects.create(first)
           slugTaken <- projects.create(sameSlug).either
@@ -33,9 +34,9 @@ object CatalogRepositoryContract:
           insertedAgain <- projects.insertIfAbsent(joined)
           conflictingInsert <- projects.insertIfAbsent(samePath)
           _ <- projects.insertIfAbsent(dashed)
-          found <- projects.findById(first.id)
-          missing <- projects.findById(projectId("contract:absent-project"))
-          slugs <- projects.list.map(_.map(_.slug))
+          found <- projects.findById(userId, first.id)
+          missing <- projects.findById(userId, projectId("contract:absent-project"))
+          slugs <- projects.list(userId).map(_.map(_.slug))
         yield assertTrue(
           created == first,
           slugTaken == Left(AppError.DuplicateProject("zz-b")),
