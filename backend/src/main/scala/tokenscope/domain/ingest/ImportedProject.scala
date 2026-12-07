@@ -1,7 +1,7 @@
 package tokenscope.domain.ingest
 
 import java.time.Instant
-import tokenscope.domain.model.{DeterministicUuid, Project, ProjectId}
+import tokenscope.domain.model.{DeterministicUuid, Project, ProjectId, UserId}
 import tokenscope.domain.validation.ProjectValidation
 
 /** Projects created automatically by the local import, one per working directory. */
@@ -18,12 +18,11 @@ object ImportedProject:
     * `-n`. The ID derives from the path, so every attempt and every import target the same project.
     */
   def candidate(userId: UserId, path: String, name: String, now: Instant, attempt: Int): Project =
-    val base =
-      Option(ProjectValidation.deriveSlug(name)).filter(_.nonEmpty).getOrElse("local-project")
-    val suffix = if attempt == 1 then "" else s"-$attempt"
-    val slug = base.take(maxNameLength - suffix.length).stripSuffix("-") + suffix
+    val base = slugFrom(name)
+    val slug = if attempt == 1 then base else s"$base-$attempt"
     Project(
-      ProjectId(DeterministicUuid.from(s"local-project:$userId:$path")),
+      ProjectId(DeterministicUuid.from(s"project:${userId.value}:$path:$attempt")),
+      userId,
       name,
       slug,
       None,
