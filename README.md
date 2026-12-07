@@ -4,7 +4,7 @@
 
 Les outils d'IA ne comptent pas tous les tokens de la même façon, et leurs historiques sont dispersés. TokenScope regroupe les consommations par projet, fournisseur et modèle. Il distingue les tokens d'entrée hors cache, de sortie, lus en cache et écrits en cache. Une quantité ou un tarif inconnu reste indisponible ; un coût nul signifie que les données connues aboutissent effectivement à zéro.
 
-Projet universitaire de programmation fonctionnelle en Scala développé dans le cadre d'IG5.
+Projet universitaire de programmation fonctionnelle en Scala développé dans le cadre d'IG5. **Évaluateur : commencer par le [guide d'évaluation](GUIDE_ENSEIGNANT.md)** (site déployé, tests rapides, contributeurs : [CONTRIBUTORS.md](CONTRIBUTORS.md)).
 
 ## Fonctionnalités disponibles
 

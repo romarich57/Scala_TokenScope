@@ -35,6 +35,8 @@ Principe directeur : **toute la logique métier vit dans le backend**, dans `dom
 ├── README.md            Point d'entrée : présentation, démarrage, liens
 ├── AGENTS.md            Règles pour les agents de développement (Codex, Claude Code)
 ├── CLAUDE.md            Importe AGENTS.md pour Claude Code
+├── GUIDE_ENSEIGNANT.md  Guide d'évaluation : site déployé, tests rapides, où regarder
+├── CONTRIBUTORS.md      Nom, prénom, email et contributions de chaque membre
 ├── Scala.md             Conventions Scala et programmation fonctionnelle
 ├── docs/
 │   ├── PRD.md           Spécification fonctionnelle et technique

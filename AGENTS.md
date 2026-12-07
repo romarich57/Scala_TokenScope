@@ -18,6 +18,7 @@ Documents de référence :
 | `AGENTS.md` (ce document) | Règles générales de développement |
 | `Scala.md` | Conventions Scala et programmation fonctionnelle (§7), à lire avant toute modification du backend |
 | `CLAUDE.md` | Point d'entrée Claude Code, qui importe `AGENTS.md` |
+| `GUIDE_ENSEIGNANT.md`, `CONTRIBUTORS.md` | Guide d'évaluation (liens, tests rapides, import local ou télémétrie) et liste des contributeurs, à garder à jour |
 | `README.md`, `backend/README.md`, `frontend/README.md` | Présentation et commandes, pour un lecteur humain |
 
 ### 1.2 État actuel (au 7 décembre 2026)
