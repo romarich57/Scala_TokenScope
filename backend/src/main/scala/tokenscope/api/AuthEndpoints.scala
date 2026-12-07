@@ -35,6 +35,7 @@ object AuthEndpoints:
 
   private[api] val logout = ApiErrors.endpoint(
     Endpoint(RoutePattern.POST / path / "logout")
+      .in(HeaderCodec.cookie)
       .outCodec(StatusCodec.status(Status.NoContent))
       .outHeader(HeaderCodec.setCookie)
       ?? Doc.p("Invalidate the current session and clear the session cookie."),
@@ -75,24 +76,20 @@ object AuthEndpoints:
   )
 
   val protectedRoutes: Routes[AuthService & UserId, Nothing] = Routes(
-    logout.implementHandler {
-      Handler.fromFunctionZIO[Request] { req =>
-        val maybeSession = req.cookie(AuthMiddleware.cookieName).map(_.content)
-        val expiredCookie = Cookie.Response(
-          name = AuthMiddleware.cookieName,
-          content = "",
-          path = Some(Path.root),
-          maxAge = Some(Duration.Zero),
-          isHttpOnly = true,
-          sameSite = Some(Cookie.SameSite.Lax)
-        )
-        ZIO
-          .foreachDiscard(maybeSession)(sid => ZIO.serviceWithZIO[AuthService](_.logout(sid)))
-          .as(
-            Response(status = Status.NoContent)
-              .addHeader(Header.SetCookie(expiredCookie))
-          )
-      }
+    logout.implement { cookieHeader =>
+      val maybeSession =
+        cookieHeader.value.find(_.name == AuthMiddleware.cookieName).map(_.content)
+      val expiredCookie = Cookie.Response(
+        name = AuthMiddleware.cookieName,
+        content = "",
+        path = Some(Path.root),
+        maxAge = Some(Duration.Zero),
+        isHttpOnly = true,
+        sameSite = Some(Cookie.SameSite.Lax)
+      )
+      ZIO
+        .foreachDiscard(maybeSession)(sid => ZIO.serviceWithZIO[AuthService](_.logout(sid)))
+        .as(Header.SetCookie(expiredCookie))
     },
     me.implement(_ =>
       ApiErrors.map(
