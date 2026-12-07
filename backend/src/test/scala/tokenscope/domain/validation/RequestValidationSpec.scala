@@ -141,7 +141,13 @@ object RequestValidationSpec extends ZIOSpecDefault:
         errorField(RequestValidation.create(input.copy(status = "success"))) == Left("status"),
         errorField(RequestValidation.create(input.copy(source = "OTHER"))) == Left("source"),
         errorField(RequestValidation.create(input.copy(source = "CLAUDE_CODE"))) == Left("source"),
-        errorField(RequestValidation.create(input.copy(source = "CODEX"))) == Left("source")
+        errorField(RequestValidation.create(input.copy(source = "CODEX"))) == Left("source"),
+        errorField(RequestValidation.create(input.copy(source = "CLAUDE_TELEMETRY"))) == Left(
+          "source"
+        ),
+        errorField(RequestValidation.create(input.copy(source = "CODEX_TELEMETRY"))) == Left(
+          "source"
+        )
       )
     },
     test("updates validate the version and the same mutable fields as creation") {

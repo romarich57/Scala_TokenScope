@@ -4,7 +4,7 @@ import { Panel } from '../../components/Panel'
 import { ErrorState, LoadingState } from '../../components/States'
 import { describeError } from '../../data/apiError'
 import { getImportStatus } from '../../data/imports'
-import { formatDateTime, formatSource } from '../../lib/format'
+import { formatDateTime, formatTool } from '../../lib/format'
 import { SyncLocalSessionsButton, SyncResult } from '../imports/SyncLocalSessions'
 import { IMPORT_STATUS_KEY, useLocalImport } from '../imports/useImportActions'
 
@@ -16,7 +16,7 @@ export function LocalImportPanel() {
   return (
     <Panel
       title="Local session import"
-      description="Reads token usage from local Claude Code and Codex logs. Conversation content is never read or stored."
+      description="Reads token usage from local Claude Code and Codex logs, one project per working directory. Conversation content is never read or stored. Use it or telemetry for a given tool, not both."
       actions={<SyncLocalSessionsButton sync={sync} />}
     >
       <div className="flex flex-col gap-4">
@@ -35,7 +35,7 @@ export function LocalImportPanel() {
                   ) : (
                     <CircleSlash className="size-4 text-zinc-400" />
                   )}
-                  <span className="font-medium">{formatSource(source.tool)}</span>
+                  <span className="font-medium">{formatTool(source.tool)}</span>
                   <span className="text-zinc-500">{source.available ? 'sessions folder found' : 'no sessions folder'}</span>
                 </li>
               ))}

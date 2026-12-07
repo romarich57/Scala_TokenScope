@@ -35,7 +35,7 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
         repeated <- Migrations.migrate
         database <- ZIO.service[Database]
         ready <- database.ready
-      yield assertTrue(firstMigration == 5, repeated == 0, ready)
+      yield assertTrue(firstMigration == 6, repeated == 0, ready)
     },
     test("keeps each user's telemetry choice durably and upserts concurrent changes") {
       for
@@ -54,6 +54,20 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
         )
         _ <- settings.setEnabled(userId, false)
       yield assertTrue(!initial, restored, !other, rows.contains(1L))
+    },
+    test("stores the import and telemetry sources of every tool side by side") {
+      val sources = List(
+        RequestSource.ClaudeCode,
+        RequestSource.Codex,
+        RequestSource.ClaudeTelemetry,
+        RequestSource.CodexTelemetry
+      )
+      val rows = sources.map(source => request(source.wire).copy(source = source))
+      for
+        repo <- seed
+        _ <- ZIO.foreachDiscard(rows)(repo.create)
+        saved <- ZIO.foreach(rows)(row => repo.findById(userId, row.id))
+      yield assertTrue(saved.flatten.map(_.source) == sources)
     },
     test("rejects partial token fields and out-of-range totals in direct SQL") {
       val row = request("check")

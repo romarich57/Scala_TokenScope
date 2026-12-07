@@ -217,7 +217,7 @@ Plusieurs clients HTTP, l'import manuel et l'import périodique peuvent écrire 
 
 ## Télémétrie
 
-Claude Code et Codex peuvent envoyer leurs consommations en temps réel. Démarrez le Collector avec `docker compose --profile telemetry up --build -d --wait`, activez la télémétrie dans Settings, puis copiez dans votre shell (Claude Code) ou dans `~/.codex/config.toml` (Codex) les réglages affichés, qui contiennent votre jeton personnel. Les consommations reçues vont dans votre compte uniquement. Fonctionnement, données lues et limites : [docs/telemetry.md](docs/telemetry.md).
+Claude Code et Codex peuvent envoyer leurs consommations en temps réel. Démarrez le Collector avec `docker compose --profile telemetry up --build -d --wait`, activez la télémétrie dans Settings, puis copiez dans votre shell (Claude Code) ou dans `~/.codex/config.toml` (Codex) les réglages affichés, qui contiennent votre jeton personnel. Les consommations reçues vont dans votre compte uniquement. La télémétrie et l'import local enregistrent les mêmes appels sous des sources distinctes (« Claude Code (telemetry) » et « Claude Code (local import) ») : utiliser un seul canal par outil. L'import local crée un projet par dossier de travail ; la télémétrie, qui ne transmet pas le dossier, range tout dans « Telemetry » sauf si un projet est choisi dans Settings. Tableau comparatif, parcours de test, fonctionnement et limites : [docs/telemetry.md](docs/telemetry.md).
 
 ## Instance en ligne
 
