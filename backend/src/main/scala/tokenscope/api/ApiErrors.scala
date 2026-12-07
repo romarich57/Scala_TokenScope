@@ -56,6 +56,9 @@ private[api] object ApiErrors:
 
   def malformedBody: Response = respond(from(AppError.Validation("body", "Invalid request body")))
 
+  def unauthorizedResponse(message: String = "Authentication required"): Response =
+    respond(failure(unauthorized, "UNAUTHORIZED", message))
+
   private def from(error: AppError): ApiFailure = error match
     case AppError.Validation(field, message) =>
       failure(invalid, "VALIDATION_ERROR", message, "field" -> field)
@@ -100,6 +103,11 @@ private[api] object ApiErrors:
     // The database message is dropped so connection details never reach the client.
     case AppError.StorageUnavailable(_) =>
       failure(unavailable, "DATABASE_UNAVAILABLE", "Storage is unavailable")
+
+    case AppError.Unauthorized(message) =>
+      failure(unauthorized, "UNAUTHORIZED", message)
+    case AppError.DuplicateUsername(username) =>
+      failure(conflict, "DUPLICATE_USERNAME", "Username already taken", "username" -> username)
 
   private val internalFailure = failure(internal, "INTERNAL_ERROR", "An unexpected error occurred")
 
