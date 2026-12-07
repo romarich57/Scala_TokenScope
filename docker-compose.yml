@@ -47,7 +47,11 @@ services:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        # Collector address shown in Settings; empty = http://127.0.0.1:4318 (local Collector).
+        VITE_OTLP_ENDPOINT: ${OTLP_PUBLIC_ENDPOINT:-}
     depends_on:
       backend:
         condition: service_healthy

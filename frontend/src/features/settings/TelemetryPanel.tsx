@@ -12,8 +12,12 @@ import { useCatalog } from '../filters/useCatalog'
 
 const TELEMETRY_STATUS_KEY = ['telemetry', 'status'] as const
 
-/** Address of the optional Collector started with `docker compose --profile telemetry`. */
-const COLLECTOR = 'http://127.0.0.1:4318'
+/**
+ * Collector address shown to the user, fixed when the interface is built (`VITE_OTLP_ENDPOINT`,
+ * for example `https://example.org/otlp` behind a reverse proxy). Without it: the local Collector
+ * started with `docker compose --profile telemetry`. `env` is absent outside Vite (node tests).
+ */
+const COLLECTOR: string = import.meta.env?.VITE_OTLP_ENDPOINT || 'http://127.0.0.1:4318'
 
 function claudeConfig(token: string, projectId: string): string {
   const lines = [
