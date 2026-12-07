@@ -277,3 +277,17 @@ export interface ImportStatus {
   lastReport: ImportReport | null
   sources: { tool: string; available: boolean }[]
 }
+
+// ---- Account ---------------------------------------------------------------------------------
+
+/** The signed-in user. The telemetry token identifies the account when tools send telemetry. */
+export interface User {
+  id: string
+  username: string
+  telemetryToken: string
+}
+
+export interface Credentials {
+  username: string
+  password: string
+}

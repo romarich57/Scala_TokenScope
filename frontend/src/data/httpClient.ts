@@ -70,6 +70,11 @@ export async function sendDelete(path: string): Promise<void> {
   await send(path, { method: 'DELETE' })
 }
 
+/** A request whose success has no body (204 No Content). */
+export async function sendWithoutResult(method: 'POST', path: string): Promise<void> {
+  await send(path, { method })
+}
+
 /** A downloaded file with the name chosen by the backend (Content-Disposition). */
 export interface DownloadedFile {
   blob: Blob
