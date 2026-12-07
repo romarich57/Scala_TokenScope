@@ -35,7 +35,7 @@ object AuthEndpoints:
 
   private[api] val logout = ApiErrors.endpoint(
     Endpoint(RoutePattern.POST / path / "logout")
-      .in(HeaderCodec.cookie)
+      .header(HeaderCodec.cookie)
       .outCodec(StatusCodec.status(Status.NoContent))
       .outHeader(HeaderCodec.setCookie)
       ?? Doc.p("Invalidate the current session and clear the session cookie."),
