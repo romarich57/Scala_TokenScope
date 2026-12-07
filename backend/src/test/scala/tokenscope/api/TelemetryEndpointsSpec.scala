@@ -1,57 +1,141 @@
 package tokenscope.api
 
+import java.time.Instant
+import tokenscope.application.service.{AuthService, TelemetryService}
+import tokenscope.domain.ingest.{ImportTool, TelemetryUsage}
+import tokenscope.domain.model.{ProjectId, TokenUsage}
 import zio.*
 import zio.http.*
 import zio.test.*
-import java.time.Instant
-import tokenscope.application.service.TelemetryService
-import tokenscope.domain.ingest.{ImportTool, TelemetryUsage}
-import tokenscope.domain.model.{ProjectId, TokenUsage}
 import ApiTestSupport.*
 
 object TelemetryEndpointsSpec extends ZIOSpecDefault:
-  private val secured =
-    ApiRoutes.routes("memory", ZIO.succeed(true), Set(allowedOrigin), Some("test-secret"))
-  def spec = suite("Telemetry receiver settings")(
-    test("starts disabled and never changes settings without credentials") {
+  private val telemetry = s"$prefix/telemetry"
+
+  private def logs(requestId: String, project: Option[String] = None): String =
+    val projectAttribute =
+      project.fold("")(id => s"""{"key":"tokenscope.project_id","value":{"stringValue":"$id"}},""")
+    s"""{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[$projectAttribute
+      {"key":"event.name","value":{"stringValue":"api_request"}},
+      {"key":"session.id","value":{"stringValue":"session-1"}},
+      {"key":"request_id","value":{"stringValue":"$requestId"}},
+      {"key":"model","value":{"stringValue":"claude-sonnet-5-5"}},
+      {"key":"event.timestamp","value":{"stringValue":"2026-12-07T10:00:00Z"}},
+      {"key":"input_tokens","value":{"intValue":"100"}},
+      {"key":"output_tokens","value":{"intValue":"50"}},
+      {"key":"cache_read_tokens","value":{"intValue":"10"}},
+      {"key":"cache_creation_tokens","value":{"intValue":"5"}}]}]}]}]}"""
+
+  private def bearer(token: String): Headers = Headers("authorization", s"Bearer $token")
+
+  private def send(body: String, token: String) =
+    call(s"$telemetry/v1/logs", Method.POST, body, headers = bearer(token), auth = false)
+
+  private def enable(on: Boolean, cookie: Headers = Headers.empty) =
+    call(s"$telemetry/settings", Method.PUT, s"""{"enabled":$on}""", headers = cookie)
+
+  private def myToken = call(s"$prefix/auth/me").map(_.text("telemetryToken").getOrElse(""))
+
+  private def account(name: String) =
+    ZIO
+      .serviceWithZIO[AuthService](auth => auth.register(name, "pw") *> auth.login(name, "pw"))
+      .mapError(error => IllegalStateException(error.toString))
+      .map((session, user) => (sessionCookie(session), user))
+
+  private def usage(identity: String, project: Option[ProjectId] = None) = TelemetryUsage(
+    ImportTool.ClaudeCode,
+    identity,
+    project,
+    "telemetry-test-model",
+    TokenUsage(10, 5, 8, 2),
+    Instant.parse("2026-12-06T12:00:00Z"),
+    None
+  )
+
+  def spec = suite("Telemetry reception per user")(
+    test("logs need a known telemetry token, and reception switched on by its owner") {
       seed {
         for
-          initial <- call(s"$prefix/telemetry/status", routes = secured)
-          denied <- call(
-            s"$prefix/telemetry/settings",
-            Method.PUT,
-            "{\"enabled\":true}",
-            routes = secured
-          )
-          after <- call(s"$prefix/telemetry/status", routes = secured)
+          token <- myToken
+          missing <- call(s"$telemetry/v1/logs", Method.POST, logs("r1"), auth = false)
+          unknown <- send(logs("r1"), "tok_unknown")
+          off <- send(logs("r1"), token)
+          initial <- call(s"$telemetry/status")
+          switched <- enable(on = true)
+          first <- send(logs("r1"), token)
+          again <- send(logs("r1"), token)
+          status <- call(s"$telemetry/status")
+          rows <- call(s"$prefix/requests?source=CLAUDE_CODE")
+          projects <- call(s"$prefix/projects")
         yield assertTrue(
-          initial.status == Status.Ok,
-          denied.status == Status.Unauthorized,
-          initial.body == after.body,
-          initial.body.contains("\"enabled\":false")
+          missing.status == Status.Unauthorized,
+          unknown.status == Status.Unauthorized,
+          off.status == Status.BadRequest,
+          initial.body.contains("\"enabled\":false"),
+          switched.status == Status.Ok,
+          first.status == Status.Ok && first.body == "{}",
+          again.status == Status.Ok,
+          status.body.contains("\"enabled\":true"),
+          !status.body.contains("\"lastClaude\":null"),
+          rows.body.contains("\"total\":1"),
+          rows.body.contains("\"projectName\":\"Telemetry\""),
+          projects.body.contains("\"slug\":\"telemetry\"")
         )
       }
     },
-    test("concurrent retransmissions insert once; disabling rejects subsequent ingestion") {
+    test("another user neither sees the data nor can target the owner's project") {
       seed {
         for
-          rawProject <- project("Telemetry test")
-          owner <- ZIO.fromOption(ProjectId.fromString(rawProject))
+          token <- myToken
+          _ <- enable(on = true)
+          mine <- project("Mine")
+          (otherCookie, other) <- account("other-user")
+          _ <- enable(on = true, cookie = otherCookie)
+          intrusion <- send(logs("r2", Some(mine)), other.telemetryToken)
+          own <- send(logs("r3", Some(mine)), token)
+          theirRows <- call(s"$prefix/requests", headers = otherCookie)
+          theirStatus <- call(s"$telemetry/status", headers = otherCookie)
+          myRows <- call(s"$prefix/requests?projectId=$mine")
+        yield assertTrue(
+          intrusion.status == Status.Ok,
+          intrusion.body.contains("\"rejectedLogRecords\":\"1\""),
+          own.body == "{}",
+          theirRows.body.contains("\"total\":0"),
+          theirStatus.body.contains("\"lastClaude\":null"),
+          myRows.body.contains("\"total\":1")
+        )
+      }
+    },
+    test("status, settings and events require a session; settings reject extra fields") {
+      seed {
+        for
+          status <- call(s"$telemetry/status", auth = false)
+          settings <- call(s"$telemetry/settings", Method.PUT, """{"enabled":true}""", auth = false)
+          events <- call(s"$telemetry/events", auth = false)
+          extra <- call(s"$telemetry/settings", Method.PUT, """{"enabled":true,"extra":1}""")
+          docs <- call("/openapi.json", auth = false)
+        yield assertTrue(
+          status.status == Status.Unauthorized,
+          settings.status == Status.Unauthorized,
+          events.status == Status.Unauthorized,
+          extra.status == Status.BadRequest,
+          docs.body.contains("/api/v1/telemetry/status"),
+          docs.body.contains("/api/v1/telemetry/events"),
+          docs.body.contains("/api/v1/telemetry/v1/logs"),
+          docs.body.contains("bearer")
+        )
+      }
+    },
+    test("concurrent retransmissions insert once; switching off rejects later batches") {
+      seed {
+        for
+          (_, user) <- account("retry-user")
           service <- ZIO.service[TelemetryService]
-          entry = TelemetryUsage(
-            ImportTool.ClaudeCode,
-            "telemetry:test:request",
-            owner,
-            "telemetry-test-model",
-            TokenUsage(10, 5, 8, 2),
-            Instant.parse("2026-12-06T12:00:00Z"),
-            None
-          )
-          _ <- service.setEnabled(true)
-          inserted <- ZIO.foreachPar(1 to 8)(_ => service.ingest(List(entry)))
-          _ <- service.setEnabled(false)
-          rejected <- service.ingest(List(entry.copy(identity = "another-request"))).either
-          state <- service.status
+          _ <- service.setEnabled(user.id, true)
+          inserted <- ZIO.foreachPar(1 to 8)(_ => service.ingest(user.id, List(usage("same"))))
+          _ <- service.setEnabled(user.id, false)
+          rejected <- service.ingest(user.id, List(usage("another"))).either
+          state <- service.status(user.id)
         yield assertTrue(
           inserted.sum == 1,
           rejected.isLeft,
@@ -60,68 +144,46 @@ object TelemetryEndpointsSpec extends ZIOSpecDefault:
         )
       }
     },
-    test("SSE fans out, heartbeats, reconnects and frees bounded subscriptions") {
+    test("SSE notifies only the owner, heartbeats and frees bounded subscriptions") {
       seed {
         ZIO.scoped {
           for
-            rawProject <- project("Stream test")
-            owner <- ZIO.fromOption(ProjectId.fromString(rawProject))
+            (_, owner) <- account("sse-owner")
+            (_, other) <- account("sse-other")
             service <- ZIO.service[TelemetryService]
-            _ <- service.setEnabled(true)
-            queue1 <- Queue.unbounded[String]
-            queue2 <- Queue.unbounded[String]
-            first <- service.events.foreach(queue1.offer(_).unit).forkScoped
-            ready1 <- queue1.take
-            second <- service.events.foreach(queue2.offer(_).unit).forkScoped
-            ready2 <- queue2.take
-            _ <- service.ingest(List(TelemetryUsage(ImportTool.ClaudeCode, "stream-test", owner,
-              "stream-model", TokenUsage(1, 1, 0, 0), Instant.parse("2026-12-06T12:00:00Z"), None)))
-            change1 <- queue1.take
-            change2 <- queue2.take
+            _ <- service.setEnabled(owner.id, true)
+            mine <- Queue.unbounded[String]
+            theirs <- Queue.unbounded[String]
+            first <- service.events(owner.id).foreach(mine.offer(_).unit).forkScoped
+            readyMine <- mine.take
+            _ <- service.events(other.id).foreach(theirs.offer(_).unit).forkScoped
+            readyTheirs <- theirs.take
+            _ <- service.ingest(owner.id, List(usage("sse")))
+            change <- mine.take
             _ <- TestClock.adjust(15.seconds)
-            heartbeat <- queue2.take
+            theirNext <- theirs.take
             _ <- first.interrupt
-            reconnected <- service.events.take(1).runCollect
-            _ <- second.interrupt
-            holders <- ZIO.foreach(1 to 32) { _ =>
+            reconnected <- service.events(owner.id).take(1).runCollect
+            holders <- ZIO.foreach(1 to 31) { _ =>
               for
                 queue <- Queue.unbounded[String]
-                fiber <- service.events.foreach(queue.offer(_).unit).forkScoped
+                fiber <- service.events(owner.id).foreach(queue.offer(_).unit).forkScoped
                 _ <- queue.take
               yield fiber
             }
-            excess <- service.events.runCollect
+            excess <- service.events(owner.id).runCollect
             _ <- holders.headOption.fold(ZIO.unit)(_.interrupt.unit)
-            released <- service.events.take(1).runCollect
-          yield assertTrue(ready1.contains("ready"), ready2.contains("ready"),
-            change1 == change2, change1 == "event: usage-changed\ndata: {}\n\n",
-            heartbeat == ": heartbeat\n\n", reconnected.nonEmpty, excess.isEmpty, released.nonEmpty)
-        }
-      }
-    },
-    test("contracts appear in OpenAPI and settings reject extra fields") {
-      seed {
-        for
-          docs <- call("/openapi.json", routes = secured)
-          invalid <- call(s"$prefix/telemetry/settings", Method.PUT, "{\"enabled\":true,\"extra\":1}",
-            Headers(Header.Custom("Authorization", "Bearer test-secret")), secured)
-        yield assertTrue(docs.body.contains("/api/v1/telemetry/status"),
-          docs.body.contains("/api/v1/telemetry/events"), docs.body.contains("/api/v1/telemetry/v1/logs"),
-          docs.body.contains("bearer"), invalid.status == Status.BadRequest)
-      }
-    },
-    test("authenticated settings change is observable") {
-      seed {
-        for
-          changed <- call(
-            s"$prefix/telemetry/settings",
-            Method.PUT,
-            "{\"enabled\":true}",
-            Headers(Header.Custom("Authorization", "Bearer test-secret")),
-            secured
+            released <- service.events(owner.id).take(1).runCollect
+          yield assertTrue(
+            readyMine.contains("ready"),
+            readyTheirs.contains("ready"),
+            change == "event: usage-changed\ndata: {}\n\n",
+            theirNext == ": heartbeat\n\n",
+            reconnected.nonEmpty,
+            excess.isEmpty,
+            released.nonEmpty
           )
-          after <- call(s"$prefix/telemetry/status", routes = secured)
-        yield assertTrue(changed.status == Status.Ok, after.body.contains("\"enabled\":true"))
+        }
       }
     }
   )

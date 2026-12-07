@@ -201,11 +201,6 @@ Les types de `data/types.ts` reflètent le contrat OpenAPI exposé par le backen
 | Ajouter un composant visuel réutilisable | `frontend/src/components/` |
 | Appeler un nouvel endpoint depuis le frontend | `frontend/src/data/` |
 
-## Télémétrie (branche en développement)
+## Télémétrie
 
-Le Collector est un service optionnel Compose. `domain/ingest/TelemetryParser` décode les
-métadonnées allowlistées ; `application/service/TelemetryService` orchestre la persistance
-et les notifications. `TelemetrySettingsRepository` stocke la préférence dans les implémentations
-mémoire/PostgreSQL. `api/TelemetryEndpoints` reçoit OTLP/JSON filtré et expose les notifications SSE.
-Aucun SDK OTEL JVM ni nouvelle couche. Les limites et validations restantes sont dans
-[telemetry.md](telemetry.md), notamment la couverture Codex et la déduplication inter-canaux.
+Le Collector est un service Compose facultatif (profil `telemetry`) qui relaie le jeton personnel de chaque client. `domain/ingest/TelemetryParser` décode les métadonnées autorisées (fonction pure) ; `application/service/TelemetryService` rattache les consommations à l'utilisateur du jeton, les persiste et notifie cet utilisateur. `TelemetrySettingsRepository` stocke l'activation par utilisateur, en mémoire ou en PostgreSQL. `api/TelemetryEndpoints` reçoit OTLP/JSON (route publique authentifiée par le jeton) et expose statut, activation et SSE derrière la session. Aucun SDK OpenTelemetry JVM ni nouvelle couche. Fonctionnement et limites : [telemetry.md](telemetry.md).

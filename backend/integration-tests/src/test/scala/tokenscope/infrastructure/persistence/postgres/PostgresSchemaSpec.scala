@@ -35,7 +35,25 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
         repeated <- Migrations.migrate
         database <- ZIO.service[Database]
         ready <- database.ready
-      yield assertTrue(firstMigration == 4, repeated == 0, ready)
+      yield assertTrue(firstMigration == 5, repeated == 0, ready)
+    },
+    test("keeps each user's telemetry choice durably and upserts concurrent changes") {
+      for
+        _ <- ensureUser
+        _ <- ensure(otherUser)
+        database <- ZIO.service[Database]
+        settings = new PostgresTelemetrySettings(database)
+        initial <- settings.enabled(userId)
+        _ <- simultaneous(List.fill(20)(true))(settings.setEnabled(userId, _))
+        restored <- new PostgresTelemetrySettings(database).enabled(userId)
+        other <- settings.enabled(otherUser.id)
+        rows <- database.transaction(connection =>
+          Jdbc.query(connection, "SELECT count(*) FROM telemetry_settings WHERE user_id = ?")(
+            _.setObject(1, userId.value)
+          )(Jdbc.first(_)(_.getLong(1)))
+        )
+        _ <- settings.setEnabled(userId, false)
+      yield assertTrue(!initial, restored, !other, rows.contains(1L))
     },
     test("rejects partial token fields and out-of-range totals in direct SQL") {
       val row = request("check")

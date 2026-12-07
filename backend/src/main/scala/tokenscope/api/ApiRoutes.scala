@@ -12,7 +12,7 @@ import zio.schema.codec.JsonCodec
   */
 object ApiRoutes:
   type Services = AuthService & RequestService & StatsService & ProjectService & ProviderService &
-    ModelService & DemoService & ImportService
+    ModelService & DemoService & ImportService & TelemetryService
 
   def routes(
       storage: String,
@@ -39,16 +39,18 @@ object ApiRoutes:
       explicitNulls = JsonCodec.ExplicitConfig(encoding = true, decoding = true),
       rejectExtraFields = true
     )
-    // Public routes do not require a session cookie.
+    // Public routes do not require a session cookie. Telemetry logs come from the Collector, not a
+    // browser: they are authenticated by the user's telemetry token instead.
     val publicApi =
-      AuthEndpoints.publicRoutes ++ HealthEndpoints.routes ++
+      AuthEndpoints.publicRoutes ++ TelemetryEndpoints.publicRoutes ++ HealthEndpoints.routes ++
         HealthEndpoints.readiness(storage, ready) ++ ApiDocs.routes
 
     // Every other /api/v1 route requires a valid session cookie and receives the current UserId.
     val protectedApi =
       (AuthEndpoints.protectedRoutes ++ RequestEndpoints.routes ++ CsvEndpoints.routes ++
         StatsEndpoints.routes ++ ProjectEndpoints.routes ++ ProviderEndpoints.routes ++
-        ModelEndpoints.routes ++ DemoEndpoints.routes ++ ImportEndpoints.routes) @@
+        ModelEndpoints.routes ++ DemoEndpoints.routes ++ ImportEndpoints.routes ++
+        TelemetryEndpoints.protectedRoutes) @@
         AuthMiddleware.requireUser
 
     val api = publicApi ++ protectedApi

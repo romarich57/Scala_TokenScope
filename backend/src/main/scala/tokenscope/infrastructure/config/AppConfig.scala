@@ -19,8 +19,7 @@ final case class AppConfig(
     imports: ImportConfig,
     corsAllowedOrigins: Set[String] = AppConfig.DefaultCorsAllowedOrigins,
     postgres: PostgresConfig = PostgresConfig(),
-    serverHost: String = AppConfig.DefaultHost,
-    telemetryToken: Option[String] = None
+    serverHost: String = AppConfig.DefaultHost
 )
 
 object AppConfig:
@@ -43,7 +42,7 @@ object AppConfig:
     val imports = ImportConfig.fromEnv(lookup, homeDir)
     (port, storage, origins, postgres, host, imports) match
       case (Right(p), Right(s), Right(o), Right(db), Right(h), Right(i)) =>
-        Right(AppConfig(p, s, i, o, db, h, nonBlank(lookup("TELEMETRY_TOKEN"))))
+        Right(AppConfig(p, s, i, o, db, h))
       case _ =>
         Left(
           port.left.toSeq.toList ++ storage.left.toSeq.toList ++ origins.left.toSeq.toList ++

@@ -53,9 +53,7 @@ object Main extends ZIOAppDefault:
         _ <- ZIO.logInfo(
           s"TokenScope starting on ${config.serverHost}:${config.serverPort} (storage: $storage)"
         )
-        running <- Server.serve(
-          ApiRoutes.routes(storage, ready, config.corsAllowedOrigins, config.telemetryToken)
-        )
+        running <- Server.serve(ApiRoutes.routes(storage, ready, config.corsAllowedOrigins))
       yield running
     }
 

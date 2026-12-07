@@ -110,6 +110,6 @@ Pour un outil accessible via un abonnement, le coût estimé correspond à l'éq
 
 Une valeur invalide empêche le démarrage, avec un message qui liste toutes les erreurs.
 
-## Télémétrie en développement
+## Télémétrie
 
-Intégration partielle, limites et configuration : [télémétrie](../docs/telemetry.md). Non validée pour fusion.
+`POST /api/v1/telemetry/v1/logs` reçoit les lots OTLP/JSON relayés par le Collector (profil Compose `telemetry`). Le bearer est le jeton de télémétrie personnel de l'utilisateur ; la réception doit être activée pour son compte (`PUT /api/v1/telemetry/settings`, session requise). Le statut et les notifications SSE (`/api/v1/telemetry/status`, `/api/v1/telemetry/events`) sont propres à l'utilisateur connecté. La migration V5 stocke l'activation par utilisateur. Détails et limites : [docs/telemetry.md](../docs/telemetry.md).

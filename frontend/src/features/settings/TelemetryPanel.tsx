@@ -1,44 +1,102 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { telemetryStatus, setTelemetry } from '../../data/telemetry'
-import { Panel } from '../../components/Panel'
 import { Button } from '../../components/Button'
+import { Field, Select } from '../../components/Field'
+import { Panel } from '../../components/Panel'
+import { ErrorState, InlineError, LoadingState } from '../../components/States'
+import { describeError } from '../../data/apiError'
+import { setTelemetry, telemetryStatus } from '../../data/telemetry'
+import { formatDateTime } from '../../lib/format'
+import { useSession } from '../auth/useSession'
+import { useCatalog } from '../filters/useCatalog'
 
+const TELEMETRY_STATUS_KEY = ['telemetry', 'status'] as const
+
+/** Address of the optional Collector started with `docker compose --profile telemetry`. */
+const COLLECTOR = 'http://127.0.0.1:4318'
+
+function claudeConfig(token: string, projectId: string): string {
+  const lines = [
+    'export CLAUDE_CODE_ENABLE_TELEMETRY=1',
+    'export OTEL_LOGS_EXPORTER=otlp',
+    'export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf',
+    `export OTEL_EXPORTER_OTLP_ENDPOINT=${COLLECTOR}`,
+    `export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer ${token}"`,
+  ]
+  if (projectId) lines.push(`export OTEL_RESOURCE_ATTRIBUTES=tokenscope.project_id=${projectId}`)
+  return lines.join('\n')
+}
+
+function codexConfig(token: string): string {
+  return `[otel]
+log_user_prompt = false
+exporter = { otlp-http = { endpoint = "${COLLECTOR}/v1/logs", protocol = "binary", headers = { "Authorization" = "Bearer ${token}" } } }`
+}
+
+function lastSeen(value: string | null): string {
+  return value ? `last record received ${formatDateTime(value)}` : 'nothing received yet'
+}
+
+/** Per-user switch and the CLI settings that send telemetry to this account. */
 export function TelemetryPanel() {
   const client = useQueryClient()
-  const [token, setToken] = useState('')
-  const status = useQuery({ queryKey: ['telemetry'], queryFn: telemetryStatus, refetchInterval: 10000 })
-  const change = useMutation({
-    mutationFn: (enabled: boolean) => setTelemetry(enabled, token),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['telemetry'] }),
+  const { data: user } = useSession()
+  const { projects } = useCatalog()
+  const [projectId, setProjectId] = useState('')
+  const status = useQuery({ queryKey: TELEMETRY_STATUS_KEY, queryFn: telemetryStatus, refetchInterval: 10_000 })
+  const toggle = useMutation({
+    mutationFn: setTelemetry,
+    onSuccess: () => client.invalidateQueries({ queryKey: TELEMETRY_STATUS_KEY }),
   })
-  return <Panel title="Real-time telemetry" description="Receiver activation is independent of CLI configuration.">
-    <div className="space-y-3 text-sm">
-      {status.isPending ? <p>Loading receiver status…</p> : status.isError ? <p role="alert">Receiver status unavailable.</p> : <>
-        <p>Receiver: {status.data.enabled ? 'ON' : 'OFF'}</p>
-        <p>Claude Code: {status.data.lastClaude ? `Last accepted: ${status.data.lastClaude}` : 'No accepted telemetry; configuration unverified'}</p>
-        <p>Codex: {status.data.lastCodex ? `Last accepted: ${status.data.lastCodex}` : 'No accepted telemetry; configuration unverified'}</p>
-        <label className="block">Receiver credential
-          <input aria-label="Receiver credential" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} className="ml-2 rounded border p-1" />
-        </label>
-        <Button disabled={!token || !status.data.credentialConfigured || change.isPending} onClick={() => change.mutate(!status.data.enabled)}>
-          {status.data.enabled ? 'Disable receiver' : 'Enable receiver'}
+
+  if (status.isPending) return <Panel title="Telemetry"><LoadingState /></Panel>
+  if (status.isError) return <Panel title="Telemetry"><ErrorState problem={describeError(status.error)} /></Panel>
+  const { enabled, lastClaude, lastCodex } = status.data
+
+  return (
+    <Panel
+      title="Telemetry"
+      description="Receive Claude Code and Codex usage as it happens, into your account only."
+      actions={
+        <Button variant={enabled ? 'secondary' : 'primary'} disabled={toggle.isPending} onClick={() => toggle.mutate(!enabled)}>
+          {enabled ? 'Turn off' : 'Turn on'}
         </Button>
-      </>}
-      {change.isError && <p role="alert">{change.error.message}</p>}
-      {status.data && !status.data.credentialConfigured && <p role="alert">Set TELEMETRY_TOKEN on the backend and Collector before enabling reception.</p>}
-      <details>
-        <summary>Claude Code configuration (new session)</summary>
-        <pre className="overflow-x-auto text-xs">{`export CLAUDE_CODE_ENABLE_TELEMETRY=1
-export OTEL_LOGS_EXPORTER=otlp
-export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
-export OTEL_RESOURCE_ATTRIBUTES=tokenscope.project_id=EXISTING_PROJECT_UUID`}</pre>
-        <p>Replace EXISTING_PROJECT_UUID with the exact TokenScope project ID. No project is guessed from repository names. Leave prompt, response and tool-detail logging disabled.</p>
-      </details>
-      <p>CLI configuration must be applied on the host before starting a new session. TokenScope never edits personal configurations.</p>
-      <p>Claude: enable CLAUDE_CODE_ENABLE_TELEMETRY and OTEL_LOGS_EXPORTER=otlp; target the local Collector. Set tokenscope.project_id in OTEL_RESOURCE_ATTRIBUTES to an existing project UUID.</p>
-      <p>Codex 0.167: automatic ingestion is unavailable when completion logs omit a native request identity. Unsupported events are rejected. Configure [otel] exporter in ~/.codex/config.toml. Completions without a stable native request ID or explicit project metadata are rejected. See docs/telemetry.md for compatibility and limitations.</p>
-    </div>
-  </Panel>
+      }
+    >
+      <div className="flex flex-col gap-4 text-sm">
+        <p>
+          Reception is <strong>{enabled ? 'on' : 'off'}</strong>. Claude Code: {lastSeen(lastClaude)}. Codex: {lastSeen(lastCodex)}.
+        </p>
+        {toggle.isError && <InlineError problem={describeError(toggle.error)} />}
+        <Field
+          label="Project for Claude Code records"
+          hint="Without a project, records go to your “Telemetry” project, as do Codex records."
+        >
+          <Select
+            value={projectId}
+            onValueChange={setProjectId}
+            placeholder="Telemetry (default)"
+            options={projects.map((project) => ({ value: project.id, label: project.name }))}
+          />
+        </Field>
+        {user && (
+          <>
+            <div>
+              <p className="mb-1 font-medium">Claude Code: shell settings, before starting a session</p>
+              <pre className="overflow-x-auto rounded-md bg-zinc-100 p-3 text-xs dark:bg-zinc-800">{claudeConfig(user.telemetryToken, projectId)}</pre>
+            </div>
+            <div>
+              <p className="mb-1 font-medium">Codex: ~/.codex/config.toml</p>
+              <pre className="overflow-x-auto rounded-md bg-zinc-100 p-3 text-xs dark:bg-zinc-800">{codexConfig(user.telemetryToken)}</pre>
+            </div>
+          </>
+        )}
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          These settings contain your telemetry token: keep them private. Start the Collector with{' '}
+          <code>docker compose --profile telemetry up -d</code>. Leave prompt, response and tool-detail logging disabled. A call
+          also imported from local sessions is counted twice. Details in docs/telemetry.md.
+        </p>
+      </div>
+    </Panel>
+  )
 }

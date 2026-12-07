@@ -5,17 +5,22 @@ import scala.util.Try
 import tokenscope.domain.model.{ProjectId, TokenUsage}
 import zio.json.*
 
+/** One model call reported by telemetry. `project` is the optional `tokenscope.project_id`
+  * attribute; without it the receiver uses the user's default telemetry project.
+  */
 final case class TelemetryUsage(
     tool: ImportTool,
     identity: String,
-    project: ProjectId,
+    project: Option[ProjectId],
     model: String,
     usage: TokenUsage,
     occurredAt: Instant,
     latency: Option[Long]
 )
 
-/** Decodes only an OTLP/JSON metadata envelope; message bodies are never decoded. */
+/** Decodes only an OTLP/JSON metadata envelope; message bodies are never decoded. Pure: the same
+  * records always give the same usages and identities.
+  */
 object TelemetryParser:
   private final case class Value(stringValue: Option[String], intValue: Option[zio.json.ast.Json])
       derives JsonDecoder
@@ -39,11 +44,17 @@ object TelemetryParser:
     }
 
   private def values(attributes: List[Attribute]): Map[String, String] =
-    attributes.flatMap(a => a.value.stringValue.orElse(a.value.intValue.flatMap {
-      case zio.json.ast.Json.Str(value) => Some(value)
-      case zio.json.ast.Json.Num(value) => Try(value.toBigIntegerExact.toString).toOption
-      case _ => None
-    }).map(a.key -> _)).toMap
+    attributes
+      .flatMap(a =>
+        a.value.stringValue
+          .orElse(a.value.intValue.flatMap {
+            case zio.json.ast.Json.Str(value) => Some(value)
+            case zio.json.ast.Json.Num(value) => Try(value.toBigIntegerExact.toString).toOption
+            case _                            => None
+          })
+          .map(a.key -> _)
+      )
+      .toMap
 
   private def normalize(
       fields: Map[String, String],
@@ -56,23 +67,34 @@ object TelemetryParser:
     for
       event <- required("event.name")
       tool <- event match
-        case "claude_code.api_request" => Right(ImportTool.ClaudeCode)
+        // Claude Code documents the event as `claude_code.api_request` but sets the `event.name`
+        // attribute to `api_request`; both spellings are accepted.
+        case "api_request" | "claude_code.api_request" => Right(ImportTool.ClaudeCode)
         case "codex.sse_event" if fields.get("event.kind").contains("response.completed") =>
           Right(ImportTool.Codex)
         case _ => Left(ParseError.InvalidMetadata)
-      // A project must be explicitly supplied: a repository name is never an identity.
-      project <- required("tokenscope.project_id")
-        .flatMap(ProjectId.fromString(_).toRight(ParseError.InvalidMetadata))
+      // A project is never guessed from a repository name: either an explicit UUID or none.
+      project <- fields.get("tokenscope.project_id").filter(_.nonEmpty) match
+        case None        => Right(None)
+        case Some(value) =>
+          ProjectId.fromString(value).map(Some(_)).toRight(ParseError.InvalidMetadata)
       model <- required("model").flatMap(LogMetadata.model)
       session <- required(if tool == ImportTool.ClaudeCode then "session.id" else "conversation.id")
-      // Without a native response/request ID, exact cross-delivery identity is not proven.
+      // The identity must be identical when the same record is delivered again. A native request ID
+      // is preferred; Codex 0.167 sends none, so the event timestamp, which a retransmission keeps,
+      // identifies the call within its session instead.
       native <- fields
         .get("request_id")
         .orElse(fields.get("response_id"))
         .orElse(fields.get("client_request_id"))
+        .orElse(fields.get("event.timestamp").map(at => s"at-$at"))
         .filter(_.nonEmpty)
         .toRight(ParseError.MissingContext)
-      _ <- Either.cond(session.matches("[A-Za-z0-9._-]{1,256}") && native.matches("[A-Za-z0-9._-]{1,256}"), (), ParseError.InvalidMetadata)
+      _ <- Either.cond(
+        session.matches("[A-Za-z0-9._-]{1,256}") && native.matches("[A-Za-z0-9._:-]{1,256}"),
+        (),
+        ParseError.InvalidMetadata
+      )
       at <- fields.get("event.timestamp") match
         case Some(value) =>
           Try(Instant.parse(value)).toEither.left.map(_ => ParseError.InvalidMetadata)
@@ -80,7 +102,14 @@ object TelemetryParser:
           nanoTime
             .flatMap(value => Try(BigInt(value)).toOption)
             .filter(_ > 0)
-            .flatMap(n => Try(Instant.ofEpochSecond((n / 1000000000L).bigInteger.longValueExact(), (n % 1000000000L).toLong)).toOption)
+            .flatMap(n =>
+              Try(
+                Instant.ofEpochSecond(
+                  (n / 1000000000L).bigInteger.longValueExact(),
+                  (n % 1000000000L).toLong
+                )
+              ).toOption
+            )
             .toRight(ParseError.InvalidMetadata)
       input <- count(if tool == ImportTool.ClaudeCode then "input_tokens" else "input_token_count")
       output <- count(

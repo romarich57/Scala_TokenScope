@@ -56,44 +56,53 @@ async function settle(predicate) {
   assert.ok(predicate(), 'Expected DOM state was not reached')
 }
 
-test('Settings renders observations, authenticates toggles and surfaces rejection', async () => {
+test('Settings switches reception for the signed-in user and shows CLI settings with their token', async () => {
   let enabled = false
   let reject = false
   const writes = []
   const previous = globalThis.fetch
+  const json = (value, status = 200) => new Response(JSON.stringify(value), { status })
   globalThis.fetch = async (url, init = {}) => {
     if (init.method === 'PUT') {
       writes.push(init)
-      if (reject) return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Bearer credential required', details: {} } }), { status: 401 })
+      if (reject) return json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'Storage is unavailable', details: {} } }, 503)
       enabled = JSON.parse(init.body).enabled
-      return new Response('{}')
+      return json({})
     }
-    assert.equal(url, '/api/v1/telemetry/status')
-    return new Response(JSON.stringify({ enabled, lastClaude: '2026-12-06T12:00:00Z', lastCodex: null, credentialConfigured: true }))
+    switch (url) {
+      case '/api/v1/telemetry/status': return json({ enabled, lastClaude: '2026-12-06T12:00:00Z', lastCodex: null })
+      case '/api/v1/auth/me': return json({ id: 'u1', username: 'alice', telemetryToken: 'tok_fixture' })
+      case '/api/v1/projects': return json([{ id: 'p-alpha', name: 'Alpha', slug: 'alpha', description: null, localPath: null, createdAt: '2026-12-01T00:00:00Z' }])
+      default: return json([])
+    }
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const view = await render(TelemetryPanel, client)
   try {
-    await settle(() => view.host.textContent.includes('Receiver: OFF'))
-    assert.match(view.host.textContent, /Last accepted: 2026-12-06/)
-    assert.match(view.host.textContent, /configuration unverified/)
-    const input = view.host.querySelector('input')
-    assert.equal(input.type, 'password')
+    await settle(() => view.host.textContent.includes('Reception is off') && view.host.textContent.includes('tok_fixture'))
+    assert.match(view.host.textContent, /Claude Code: last record received/)
+    assert.match(view.host.textContent, /Codex: nothing received yet/)
+    assert.match(view.host.textContent, /Authorization=Bearer tok_fixture/)
+    assert.doesNotMatch(view.host.textContent, /OTEL_RESOURCE_ATTRIBUTES/)
+
+    const select = view.host.querySelector('select')
+    await settle(() => select.options.length === 2)
     await act(async () => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, 'fixture-secret')
-      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+      Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype, 'value').set.call(select, 'p-alpha')
+      select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     })
+    assert.match(view.host.textContent, /tokenscope\.project_id=p-alpha/)
+
     await act(async () => view.host.querySelector('button').click())
-    await settle(() => view.host.textContent.includes('Receiver: ON'))
-    assert.equal(writes[0].headers.Authorization, 'Bearer fixture-secret')
+    await settle(() => view.host.textContent.includes('Reception is on'))
+    assert.deepEqual(JSON.parse(writes[0].body), { enabled: true })
+    assert.equal(writes[0].headers.Authorization, undefined)
     assert.equal(dom.window.localStorage.length, 0)
+
     reject = true
     await act(async () => view.host.querySelector('button').click())
-    await settle(() => view.host.textContent.includes('Bearer credential required'))
-    assert.match(view.host.textContent, /Receiver: ON/)
-    reject = false
-    await act(async () => view.host.querySelector('button').click())
-    await settle(() => view.host.textContent.includes('Receiver: OFF'))
+    await settle(() => view.host.textContent.includes('Database unavailable'))
+    assert.match(view.host.textContent, /Reception is on/)
   } finally { await view.close(); globalThis.fetch = previous }
 })
 
