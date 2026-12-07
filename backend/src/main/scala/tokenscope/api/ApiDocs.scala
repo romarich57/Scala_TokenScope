@@ -44,7 +44,11 @@ object ApiDocs:
     ModelEndpoints.pricing,
     DemoEndpoints.load,
     ImportEndpoints.runImport,
-    ImportEndpoints.status
+    ImportEndpoints.status,
+    TelemetryContract.status,
+    TelemetryContract.settings,
+    TelemetryContract.logs,
+    TelemetryContract.events
   )
 
   private lazy val swaggerPage: UIO[String] =

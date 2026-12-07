@@ -194,3 +194,7 @@ Plusieurs clients HTTP, l'import manuel et l'import périodique peuvent écrire 
 - PostgreSQL stocke les instants à la microseconde. Le coût stocké est en `NUMERIC(35,12)`, plutôt que `NUMERIC(30,12)` dans la [spécification initiale](docs/PRD.md#94-table-ai_requests), pour couvrir tous les coûts calculables du domaine.
 - L'état de l'import disparaît au redémarrage. Les fichiers sont relus à la synchronisation suivante ; les consommations déjà présentes ne sont pas réinsérées. Les journaux sont des formats internes aux outils et peuvent évoluer.
 - Le frontend n'a pas de tests automatisés : il est vérifié par le type-check, le lint et les parcours manuels du PRD §17.6. Les captures d'écran restent à ajouter. Le Playground, OpenCode et OpenTelemetry sont des pistes d'évolution. L'API est destinée à la machine locale et ne fournit pas d'authentification.
+
+## Télémétrie en développement
+
+Intégration partielle, limites et configuration : [télémétrie](docs/telemetry.md). Non validée pour fusion.

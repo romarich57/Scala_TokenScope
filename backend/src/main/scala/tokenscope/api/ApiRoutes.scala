@@ -12,12 +12,13 @@ import zio.schema.codec.JsonCodec
   */
 object ApiRoutes:
   type Services = RequestService & StatsService & ProjectService & ProviderService & ModelService &
-    DemoService & ImportService
+    DemoService & ImportService & TelemetryService
 
   def routes(
       storage: String,
       ready: UIO[Boolean],
-      origins: Set[String]
+      origins: Set[String],
+      telemetryToken: Option[String] = None
   ): Routes[Services, Nothing] =
     // CORS is limited to the configured origins (the Vite dev server by default). The API uses no
     // cookies, so credentials stay disallowed. Content-Disposition is exposed for the CSV file name.
@@ -41,7 +42,8 @@ object ApiRoutes:
     val api =
       RequestEndpoints.routes ++ CsvEndpoints.routes ++ StatsEndpoints.routes ++ ProjectEndpoints.routes ++
         ProviderEndpoints.routes ++ ModelEndpoints.routes ++ DemoEndpoints.routes ++ ImportEndpoints.routes ++
-        HealthEndpoints.routes ++ HealthEndpoints.readiness(storage, ready) ++ ApiDocs.routes
+        TelemetryEndpoints.routes(telemetryToken) ++ HealthEndpoints.routes ++ HealthEndpoints
+          .readiness(storage, ready) ++ ApiDocs.routes
     // The size limit wraps each handler, so it runs before any body decoding. CORS wraps
     // everything, error responses included.
     (api

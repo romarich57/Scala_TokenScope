@@ -30,12 +30,22 @@ object PostgresSchemaSpec extends ZIOSpecDefault:
   }
 
   private def schema(firstMigration: Int) = suite("Schema and precision")(
-    test("applies both migrations once and reports no work on repeat") {
+    test("applies all three migrations once and reports no work on repeat") {
       for
         repeated <- Migrations.migrate
         database <- ZIO.service[Database]
         ready <- database.ready
-      yield assertTrue(firstMigration == 2, repeated == 0, ready)
+      yield assertTrue(firstMigration == 3, repeated == 0, ready)
+    },
+    test("receiver preference survives repository reconstruction") {
+      for
+        database <- ZIO.service[Database]
+        settings = new PostgresTelemetrySettings(database)
+        initial <- settings.enabled
+        _ <- settings.setEnabled(true)
+        restored <- new PostgresTelemetrySettings(database).enabled
+        _ <- settings.setEnabled(false)
+      yield assertTrue(!initial, restored)
     },
     test("rejects partial token fields and out-of-range totals in direct SQL") {
       val row = request("check")

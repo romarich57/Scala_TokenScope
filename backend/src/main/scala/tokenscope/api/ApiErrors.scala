@@ -53,6 +53,10 @@ private[api] object ApiErrors:
       )
     )
 
+  def response(error: AppError): Response = respond(from(error))
+
+  def unauthorized: Response = respond(failure(Status.Unauthorized, "UNAUTHORIZED", "Bearer credential required"))
+
   def malformedBody: Response = respond(from(AppError.Validation("body", "Invalid request body")))
 
   private def from(error: AppError): ApiFailure = error match

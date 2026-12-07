@@ -15,25 +15,26 @@ import zio.{ULayer, URLayer, ZLayer}
   * the repository traits, so the memory and PostgreSQL modes share every line of business code.
   */
 object AppLayers:
-  type Repositories = ProviderRepository & ModelRepository & ProjectRepository & AIRequestRepository
+  type Repositories = ProviderRepository & ModelRepository & ProjectRepository &
+    AIRequestRepository & TelemetrySettingsRepository
   type Live = Repositories & ApiRoutes.Services
 
   // One `Ref[Store]` shared by the four memory repositories, so a write can check all of them.
   private val memoryRepositories: ULayer[Repositories] = Store.layer >>> (
     InMemoryProviderRepository.layer ++ InMemoryModelRepository.layer ++
       InMemoryProjectRepository.layer ++ InMemoryAIRequestRepository.layer
-  )
+  ) ++ MemoryTelemetrySettings.layer
 
   val services: URLayer[Repositories & SessionScanner, ApiRoutes.Services] =
     RequestService.layer ++ StatsService.layer ++ ProjectService.layer ++
-      ProviderService.layer ++ ModelService.layer ++ DemoService.layer ++ ImportService.layer
+      ProviderService.layer ++ ModelService.layer ++ DemoService.layer ++ ImportService.layer ++ TelemetryService.layer
 
   val memory: URLayer[SessionScanner, Live] =
     ZLayer.makeSome[SessionScanner, Live](memoryRepositories, services)
 
   val postgresRepositories: URLayer[Database, Repositories] =
     PostgresProviderRepository.layer ++ PostgresModelRepository.layer ++
-      PostgresProjectRepository.layer ++ PostgresAIRequestRepository.layer
+      PostgresProjectRepository.layer ++ PostgresAIRequestRepository.layer ++ PostgresTelemetrySettings.layer
 
   val postgres: ZLayer[PostgresConfig & SessionScanner, AppError, Database & Live] =
     ZLayer.makeSome[PostgresConfig & SessionScanner, Database & Live](

@@ -4,12 +4,12 @@ Ce document explique comment le repository est organisé, ce que contient chaque
 
 ## 1. Vue d'ensemble
 
-La cible de TokenScope comprend les trois éléments ci-dessous. Le backend et les deux modes de stockage sont disponibles ; le frontend n'est pas encore implémenté.
+La cible de TokenScope comprend les trois éléments ci-dessous. Le backend, les deux modes de stockage et le frontend sont présents.
 
 ```text
  Navigateur
  ┌────────────────────────────────────┐
-│ frontend/   React + TypeScript     │  À VENIR
+│ frontend/   React + TypeScript     │
  └──────────────────┬─────────────────┘
                     │ HTTP / JSON  (/api/v1/...)
  ┌──────────────────▼─────────────────┐
@@ -199,3 +199,12 @@ Les types de `data/types.ts` reflètent le contrat OpenAPI exposé par le backen
 | Ajouter une page | `frontend/src/features/<fonctionnalité>/` + route dans `app/` |
 | Ajouter un composant visuel réutilisable | `frontend/src/components/` |
 | Appeler un nouvel endpoint depuis le frontend | `frontend/src/data/` |
+
+## Télémétrie (branche en développement)
+
+Le Collector est un service optionnel Compose. `domain/ingest/TelemetryParser` décode les
+métadonnées allowlistées ; `application/service/TelemetryService` orchestre la persistance
+et les notifications. `TelemetrySettingsRepository` stocke la préférence dans les implémentations
+mémoire/PostgreSQL. `api/TelemetryEndpoints` reçoit OTLP/JSON filtré et expose les notifications SSE.
+Aucun SDK OTEL JVM ni nouvelle couche. Les limites et validations restantes sont dans
+[telemetry.md](telemetry.md), notamment la couverture Codex et la déduplication inter-canaux.
