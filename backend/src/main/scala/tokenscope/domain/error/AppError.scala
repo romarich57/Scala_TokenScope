@@ -7,6 +7,8 @@ import tokenscope.domain.model.{ProjectId, ProviderId, RequestId}
   */
 enum AppError:
   case Validation(field: String, message: String)
+  case Unauthorized(message: String)
+  case DuplicateUsername(username: String)
   case ProjectNotFound(id: ProjectId)
   case ProviderNotFound(ref: String)
   case ModelNotFound(ref: String)
