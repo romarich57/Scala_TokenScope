@@ -214,3 +214,7 @@ Plusieurs clients HTTP, l'import manuel et l'import périodique peuvent écrire 
 - PostgreSQL stocke les instants à la microseconde. Le coût stocké est en `NUMERIC(35,12)`, plutôt que `NUMERIC(30,12)` dans la [spécification initiale](docs/PRD.md#94-table-ai_requests), pour couvrir tous les coûts calculables du domaine.
 - L'état de l'import disparaît au redémarrage. Les fichiers sont relus à la synchronisation suivante ; les consommations déjà présentes ne sont pas réinsérées. Les journaux sont des formats internes aux outils et peuvent évoluer.
 - Le frontend n'a pas de tests automatisés : il est vérifié par le type-check, le lint et les parcours manuels du PRD §17.6. Les captures d'écran restent à ajouter. Le Playground, OpenCode et OpenTelemetry sont des pistes d'évolution. L'API est destinée à la machine locale et ne fournit pas d'authentification.
+
+## Télémétrie
+
+Claude Code et Codex peuvent envoyer leurs consommations en temps réel. Démarrez le Collector avec `docker compose --profile telemetry up --build -d --wait`, activez la télémétrie dans Settings, puis copiez dans votre shell (Claude Code) ou dans `~/.codex/config.toml` (Codex) les réglages affichés, qui contiennent votre jeton personnel. Les consommations reçues vont dans votre compte uniquement. Fonctionnement, données lues et limites : [docs/telemetry.md](docs/telemetry.md).

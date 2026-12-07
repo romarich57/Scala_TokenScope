@@ -109,3 +109,7 @@ Pour un outil accessible via un abonnement, le coût estimé correspond à l'éq
 | `IMPORT_INTERVAL` | Vide pour désactiver ; sinon une durée d'au moins 30 s, p. ex. `5m` | vide |
 
 Une valeur invalide empêche le démarrage, avec un message qui liste toutes les erreurs.
+
+## Télémétrie
+
+`POST /api/v1/telemetry/v1/logs` reçoit les lots OTLP/JSON relayés par le Collector (profil Compose `telemetry`). Le bearer est le jeton de télémétrie personnel de l'utilisateur ; la réception doit être activée pour son compte (`PUT /api/v1/telemetry/settings`, session requise). Le statut et les notifications SSE (`/api/v1/telemetry/status`, `/api/v1/telemetry/events`) sont propres à l'utilisateur connecté. La migration V5 stocke l'activation par utilisateur. Détails et limites : [docs/telemetry.md](../docs/telemetry.md).

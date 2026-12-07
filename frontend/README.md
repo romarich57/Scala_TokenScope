@@ -45,3 +45,7 @@ frontend/src/
 - Les montants arrivent en chaînes décimales ; ils ne sont convertis en nombre que pour l'échelle des graphiques.
 - Les dates sont affichées dans le fuseau du navigateur ; les séries quotidiennes et les périodes du dashboard sont en jours UTC, comme dans le backend.
 - Chaque fournisseur a une couleur fixe dans tous les graphiques ([lib/colors.ts](src/lib/colors.ts)).
+
+## Télémétrie
+
+Settings permet d'activer la télémétrie du compte et affiche les réglages Claude Code et Codex à copier, avec le jeton personnel et un projet au choix. Le Dashboard s'abonne aux notifications SSE de l'utilisateur et recharge ses données à chaque nouvelle consommation, ou toutes les 30 s si le flux est indisponible. `npm test` exécute les tests `node:test` du panneau et du flux. Détails : [docs/telemetry.md](../docs/telemetry.md).

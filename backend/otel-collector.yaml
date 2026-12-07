@@ -1,0 +1,67 @@
+# Each CLI sends its user's TokenScope telemetry token as `Authorization: Bearer ...`. The
+# receivers keep that header as client metadata, batches never mix two tokens, and the exporter
+# forwards it unchanged: the backend stores every record in the account owning the token.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+        include_metadata: true
+      http:
+        endpoint: 0.0.0.0:4318
+        include_metadata: true
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 64
+    spike_limit_mib: 16
+  filter/usage:
+    error_mode: propagate
+    logs:
+      log_record:
+        # Claude Code sets `event.name` to `api_request` (documented as `claude_code.api_request`).
+        - 'attributes["event.name"] != "api_request" and attributes["event.name"] != "claude_code.api_request" and not (attributes["event.name"] == "codex.sse_event" and attributes["event.kind"] == "response.completed")'
+  transform/privacy:
+    error_mode: propagate
+    log_statements:
+      - context: resource
+        statements:
+          - 'keep_keys(attributes, ["tokenscope.project_id"])'
+      - context: log
+        statements:
+          - 'set(body, nil)'
+          - 'keep_keys(attributes, ["event.name", "event.kind", "event.timestamp", "session.id", "conversation.id", "model", "request_id", "response_id", "client_request_id", "tokenscope.project_id", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "input_token_count", "output_token_count", "cached_token_count", "cache_write_token_count", "duration_ms"])'
+  batch:
+    send_batch_size: 100
+    send_batch_max_size: 100
+    timeout: 1s
+    metadata_keys: [authorization]
+    metadata_cardinality_limit: 100
+exporters:
+  otlphttp/tokenscope:
+    endpoint: http://backend:8080/api/v1/telemetry
+    encoding: json
+    compression: none
+    auth:
+      authenticator: headers_setter
+    sending_queue:
+      enabled: true
+      queue_size: 100
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 30s
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  headers_setter:
+    headers:
+      - action: upsert
+        key: Authorization
+        from_context: authorization
+service:
+  extensions: [health_check, headers_setter]
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/usage, transform/privacy, batch]
+      exporters: [otlphttp/tokenscope]

@@ -274,7 +274,7 @@ Aucun compte auprès d'un fournisseur IA ni aucune clé API payante ne doit êtr
 | Authentification multi-utilisateur simple (comptes, session, données par utilisateur) | Réalisée (validée le 7 décembre 2026) |
 | SDK Python, JavaScript et Scala | P2 |
 | Collecteur CLI pour un serveur TokenScope distant | P2 |
-| Réception OpenTelemetry (OTLP) | P2 |
+| Réception OpenTelemetry (OTLP) de Claude Code et Codex | Réalisée (validée le 7 décembre 2026, voir `docs/telemetry.md`) |
 | Import des sessions locales OpenCode | P2 |
 | Import d'autres outils (Gemini CLI, Cursor, etc.) | P2 |
 | Routage automatique entre fournisseurs | P2 |

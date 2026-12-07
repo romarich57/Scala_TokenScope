@@ -54,6 +54,8 @@ private[api] object ApiErrors:
       )
     )
 
+  def response(error: AppError): Response = respond(from(error))
+
   def malformedBody: Response = respond(from(AppError.Validation("body", "Invalid request body")))
 
   def unauthorizedResponse(message: String = "Authentication required"): Response =

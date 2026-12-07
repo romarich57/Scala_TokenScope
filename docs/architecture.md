@@ -4,12 +4,12 @@ Ce document explique comment le repository est organisé, ce que contient chaque
 
 ## 1. Vue d'ensemble
 
-La cible de TokenScope comprend les trois éléments ci-dessous. Le backend et les deux modes de stockage sont disponibles ; le frontend n'est pas encore implémenté.
+La cible de TokenScope comprend les trois éléments ci-dessous. Le backend, les deux modes de stockage et le frontend sont présents.
 
 ```text
  Navigateur
  ┌────────────────────────────────────┐
-│ frontend/   React + TypeScript     │  À VENIR
+│ frontend/   React + TypeScript     │
  └──────────────────┬─────────────────┘
                     │ HTTP / JSON  (/api/v1/...)
  ┌──────────────────▼─────────────────┐
@@ -200,3 +200,7 @@ Les types de `data/types.ts` reflètent le contrat OpenAPI exposé par le backen
 | Ajouter une page | `frontend/src/features/<fonctionnalité>/` + route dans `app/` |
 | Ajouter un composant visuel réutilisable | `frontend/src/components/` |
 | Appeler un nouvel endpoint depuis le frontend | `frontend/src/data/` |
+
+## Télémétrie
+
+Le Collector est un service Compose facultatif (profil `telemetry`) qui relaie le jeton personnel de chaque client. `domain/ingest/TelemetryParser` décode les métadonnées autorisées (fonction pure) ; `application/service/TelemetryService` rattache les consommations à l'utilisateur du jeton, les persiste et notifie cet utilisateur. `TelemetrySettingsRepository` stocke l'activation par utilisateur, en mémoire ou en PostgreSQL. `api/TelemetryEndpoints` reçoit OTLP/JSON (route publique authentifiée par le jeton) et expose statut, activation et SSE derrière la session. Aucun SDK OpenTelemetry JVM ni nouvelle couche. Fonctionnement et limites : [telemetry.md](telemetry.md).
