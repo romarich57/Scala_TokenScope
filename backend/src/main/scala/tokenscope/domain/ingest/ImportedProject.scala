@@ -17,13 +17,13 @@ object ImportedProject:
   /** The project to insert at the given attempt: attempt 1 uses the plain slug, attempt n adds
     * `-n`. The ID derives from the path, so every attempt and every import target the same project.
     */
-  def candidate(path: String, name: String, now: Instant, attempt: Int): Project =
+  def candidate(userId: UserId, path: String, name: String, now: Instant, attempt: Int): Project =
     val base =
       Option(ProjectValidation.deriveSlug(name)).filter(_.nonEmpty).getOrElse("local-project")
     val suffix = if attempt == 1 then "" else s"-$attempt"
     val slug = base.take(maxNameLength - suffix.length).stripSuffix("-") + suffix
     Project(
-      ProjectId(DeterministicUuid.from(s"local-project:$path")),
+      ProjectId(DeterministicUuid.from(s"local-project:$userId:$path")),
       name,
       slug,
       None,
